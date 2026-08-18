@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+  <title>CloudNotes - AI Developer Assistant</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#8b5cf6",
+            "primary-dark": "#7c3aed",
+            "background-light": "#f8fafc",
+            "background-dark": "#0f172a",
+          },
+          fontFamily: {
+            "display": ["Inter", "sans-serif"]
+          }
+        },
+      },
+    }
+  </script>
+  <style>
+    html { zoom: 0.95; }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    .dark .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #334155;
+    }
+  </style>
+</head>
+<body class="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 antialiased min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between py-4">
+        <!-- Logo -->
+        <a href="dashboard.html" class="flex items-center gap-3">
+          <div class="bg-primary text-white p-2 rounded-xl flex items-center justify-center shadow-md shadow-primary/20">
+            <span class="material-symbols-outlined text-[24px]">smart_toy</span>
+          </div>
+          <div>
+            <h1 class="text-primary text-xl font-black uppercase tracking-tight">CloudNotes</h1>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">AI Developer Agent</p>
+          </div>
+        </a>
+
+        <!-- Navigation Tabs -->
+        <nav class="hidden md:flex items-center gap-2 bg-slate-100 dark:bg-slate-800/60 p-1.5 rounded-xl">
+          <a href="dashboard.html" class="flex items-center gap-2 px-4 py-2 rounded-lg text-slate-600 dark:text-slate-300 hover:text-primary font-medium text-sm transition-all">
+            <span class="material-symbols-outlined text-[20px]">description</span>
+            <span>Dashboard</span>
+          </a>
+          <a href="chat.html" class="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-white font-bold text-sm shadow-md shadow-primary/20 transition-all">
+            <span class="material-symbols-outlined text-[20px]">auto_awesome</span>
+            <span>AI Chat & Workflows</span>
+          </a>
+        </nav>
+
+        <!-- Integration Vault & Profile -->
+        <div class="flex items-center gap-3">
+          <button id="openVaultBtn" onclick="toggleVaultModal(true)" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 text-white dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-sm font-semibold transition-all shadow-sm">
+            <span class="material-symbols-outlined text-[18px] text-amber-400">key</span>
+            <span>Integration Vault</span>
+          </button>
+          
+          <div class="relative">
+            <button id="userAvatar" onclick="toggleUserDropdown()" class="w-10 h-10 rounded-full bg-primary/10 border-2 border-primary text-primary font-bold flex items-center justify-center text-sm shadow-sm">
+              U
+            </button>
+            <div id="userDropdown" class="hidden absolute right-0 mt-2 w-48 bg-white dark:bg-slate-800 rounded-xl shadow-xl border border-slate-100 dark:border-slate-700 py-2 z-50">
+              <a href="profile.html" class="block px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700">Profile Settings</a>
+              <button onclick="logoutUser()" class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 font-medium">Sign Out</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Chat Content Grid -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 flex flex-col md:flex-row gap-6 w-full">
+
+    <!-- Left Sidebar: Integration Status & Quick Actions -->
+    <aside class="w-full md:w-72 shrink-0 flex flex-col gap-4">
+      <!-- Status Card -->
+      <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+        <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100 uppercase tracking-wider mb-3 flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          Active Integrations
+        </h3>
+        <ul id="integrationsSummaryList" class="space-y-2 text-xs">
+          <li class="text-slate-400 italic">Loading credentials...</li>
+        </ul>
+        <button onclick="toggleVaultModal(true)" class="w-full mt-4 py-2 px-3 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-bold hover:bg-primary hover:text-white transition-all text-center">
+          + Add Integration Credentials
+        </button>
+      </div>
+
+      <!-- Quick Action Prompts -->
+      <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex-1">
+        <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100 uppercase tracking-wider mb-3 flex items-center gap-2">
+          <span class="material-symbols-outlined text-primary text-[18px]">bolt</span>
+          Suggested Prompt Workflows
+        </h3>
+        <div class="space-y-2">
+          <button onclick="applyPresetPrompt('List all active credentials, registered repositories, and AWS servers.')" class="w-full text-left p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 hover:bg-primary/10 border border-slate-200/60 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 transition-all">
+            🔍 List registered repos & servers
+          </button>
+          <button onclick="applyPresetPrompt('Sync repository NoteIT, list its files, and check git status.')" class="w-full text-left p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 hover:bg-primary/10 border border-slate-200/60 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 transition-all">
+            📦 Sync repository & inspect files
+          </button>
+          <button onclick="applyPresetPrompt('Send a build update notification to Telegram chat saying server deployment started.')" class="w-full text-left p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 hover:bg-primary/10 border border-slate-200/60 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 transition-all">
+            💬 Send Telegram build alert
+          </button>
+          <button onclick="applyPresetPrompt('Execute command \'uptime && free -h\' on target AWS server.')" class="w-full text-left p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 hover:bg-primary/10 border border-slate-200/60 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-300 transition-all">
+            🚀 Run status command on AWS Server
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Chat Column -->
+    <section class="flex-1 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col overflow-hidden h-[750px]">
+      <!-- Chat Header -->
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
+        <div class="flex items-center gap-3">
+          <div class="w-3 h-3 rounded-full bg-emerald-500"></div>
+          <div>
+            <h2 class="text-sm font-bold text-slate-800 dark:text-slate-100">Gemini AI Autonomous Developer</h2>
+            <p class="text-xs text-slate-500">Connected with GitHub, Telegram, AWS & MongoDB Vault</p>
+          </div>
+        </div>
+        <button onclick="clearChatHistory()" class="text-xs text-slate-400 hover:text-red-500 font-semibold flex items-center gap-1 transition-all">
+          <span class="material-symbols-outlined text-[16px]">delete</span> Clear Thread
+        </button>
+      </div>
+
+      <!-- Messages Feed -->
+      <div id="chatFeed" class="flex-1 p-6 overflow-y-auto space-y-4 custom-scrollbar">
+        <!-- Initial Welcome Message -->
+        <div class="flex gap-4 max-w-3xl">
+          <div class="w-8 h-8 rounded-xl bg-primary text-white flex items-center justify-center shrink-0 shadow-md shadow-primary/20">
+            <span class="material-symbols-outlined text-[20px]">smart_toy</span>
+          </div>
+          <div class="bg-slate-100 dark:bg-slate-800/80 p-4 rounded-2xl text-sm text-slate-800 dark:text-slate-200 leading-relaxed border border-slate-200/50 dark:border-slate-700/50">
+            <p class="font-bold text-primary mb-1">Hello! I am your AI Developer Assistant.</p>
+            <p>I can edit code, commit & push to GitHub repositories, send alerts to your Telegram chat, and run deployment commands on your AWS servers automatically.</p>
+            <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">Make sure to add your **Gemini API Key** and service credentials in the **Integration Vault** above to start!</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Input Bar -->
+      <div class="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
+        <form id="chatForm" onsubmit="handleSendPrompt(event)" class="flex gap-3 items-end">
+          <div class="flex-1 relative">
+            <textarea id="promptInput" rows="2" placeholder="Ask Gemini to update code, push to GitHub, alert Telegram, or deploy to AWS..." class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent resize-none dark:text-slate-100 placeholder-slate-400" onkeydown="if(event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); handleSendPrompt(event); }"></textarea>
+          </div>
+          <button type="submit" id="sendBtn" class="bg-primary hover:bg-primary-dark text-white px-6 py-3 rounded-xl font-bold text-sm shadow-lg shadow-primary/20 flex items-center gap-2 transition-all disabled:opacity-50">
+            <span>Send</span>
+            <span class="material-symbols-outlined text-[18px]">send</span>
+          </button>
+        </form>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Integration Vault Modal -->
+  <div id="vaultModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 dark:border-slate-800 p-6 flex flex-col gap-6">
+      
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+        <div class="flex items-center gap-3">
+          <div class="bg-amber-100 dark:bg-amber-900/30 text-amber-600 p-2 rounded-xl">
+            <span class="material-symbols-outlined text-[24px]">key</span>
+          </div>
+          <div>
+            <h2 class="text-lg font-bold text-slate-900 dark:text-white">Integration Credentials Vault</h2>
+            <p class="text-xs text-slate-500">Stored with AES-256-GCM encryption in database</p>
+          </div>
+        </div>
+        <button onclick="toggleVaultModal(false)" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+
+      <!-- Add Credential Form -->
+      <form id="vaultForm" onsubmit="handleSaveCredential(event)" class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/80 space-y-4">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Add New Service Credential</h3>
+        
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Integration Type</label>
+            <select id="credType" onchange="renderDynamicCredInputs()" class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-xs text-slate-800 dark:text-slate-100 font-semibold focus:ring-primary focus:border-primary">
+              <option value="gemini">Gemini AI API Key</option>
+              <option value="github">GitHub Access Token (PAT)</option>
+              <option value="telegram">Telegram Bot Token & Chat ID</option>
+              <option value="aws">AWS / Linux SSH Server</option>
+              <option value="repository">GitHub Repository</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Friendly Name</label>
+            <input type="text" id="credName" placeholder="e.g. Production Gemini Key / Main Repo" required class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-xs text-slate-800 dark:text-slate-100 focus:ring-primary focus:border-primary"/>
+          </div>
+        </div>
+
+        <div id="dynamicCredFields" class="space-y-3">
+          <!-- Rendered dynamically -->
+        </div>
+
+        <button type="submit" class="w-full py-2.5 bg-primary hover:bg-primary-dark text-white rounded-lg font-bold text-xs shadow-md shadow-primary/20 transition-all">
+          🔒 Encrypt & Save to Vault
+        </button>
+      </form>
+
+      <!-- Vault Credentials List -->
+      <div>
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-3">Saved Integrations</h3>
+        <div id="credentialsTable" class="space-y-2">
+          <p class="text-xs text-slate-400 italic">No credentials saved yet.</p>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    let currentUser = null;
+    let currentSessionId = "session_" + Date.now();
+
+    window.onload = function() {
+      // Check user session
+      const storedUser = localStorage.getItem("user") || sessionStorage.getItem("user");
+      if (storedUser) {
+        currentUser = JSON.parse(storedUser);
+        const avatarEl = document.getElementById("userAvatar");
+        if (avatarEl) avatarEl.innerText = (currentUser.name || "U").charAt(0).toUpperCase();
+      } else {
+        // Fallback default user ID if not logged in
+        currentUser = { id: "660000000000000000000001", name: "Guest Developer" };
+      }
+
+      loadVaultCredentials();
+      loadChatHistory();
+      renderDynamicCredInputs();
+    };
+
+    function toggleUserDropdown() {
+      const dd = document.getElementById("userDropdown");
+      dd.classList.toggle("hidden");
+    }
+
+    function logoutUser() {
+      localStorage.removeItem("user");
+      sessionStorage.removeItem("user");
+      window.location.href = "login.html";
+    }
+
+    function toggleVaultModal(show) {
+      document.getElementById("vaultModal").classList.toggle("hidden", !show);
+    }
+
+    function applyPresetPrompt(promptText) {
+      document.getElementById("promptInput").value = promptText;
+      document.getElementById("promptInput").focus();
+    }
+
+    // Render Dynamic Form Inputs based on selected credential type
+    function renderDynamicCredInputs() {
+      const type = document.getElementById("credType").value;
+      const container = document.getElementById("dynamicCredFields");
+
+      if (type === "gemini") {
+        container.innerHTML = `
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Gemini API Key</label>
+            <input type="password" id="secretValue" placeholder="AIzaSy..." required class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-xs text-slate-800 dark:text-slate-100" />
+          </div>
+        `;
+      } else if (type === "github") {
+        container.innerHTML = `
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">GitHub Personal Access Token (PAT)</label>
+            <input type="password" id="secretValue" placeholder="ghp_..." required class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-xs text-slate-800 dark:text-slate-100" />
+          </div>
+        `;
+      } else if (type === "telegram") {
+        container.innerHTML = `
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Telegram Bot Token</label>
+            <input type="password" id="secretValue" placeholder="123456789:ABCdef..." required class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-xs text-slate-800 dark:text-slate-100" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Telegram Chat ID / Channel ID</label>
+            <input type="text" id="metaChatId" placeholder="e.g. 987654321 or -100123456" required class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-xs text-slate-800 dark:text-slate-100" />
+          </div>
+        `;
+      } else if (type === "aws") {
+        container.innerHTML = `
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Server Host IP / Domain</label>
+              <input type="text" id="metaHost" placeholder="54.210.xx.xx" required class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-xs text-slate-800 dark:text-slate-100" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">SSH Username</label>
+              <input type="text" id="metaUsername" placeholder="ubuntu or ec2-user" value="ubuntu" required class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-xs text-slate-800 dark:text-slate-100" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">SSH Private Key Content (.pem)</label>
+            <textarea id="secretValue" rows="3" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----..." required class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-xs text-slate-800 dark:text-slate-100 font-mono resize-none"></textarea>
+          </div>
+        `;
+      } else if (type === "repository") {
+        container.innerHTML = `
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">GitHub Repository URL</label>
+            <input type="text" id="secretValue" placeholder="https://github.com/org/repo.git" required class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-xs text-slate-800 dark:text-slate-100" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Default Branch</label>
+            <input type="text" id="metaBranch" value="main" required class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2.5 text-xs text-slate-800 dark:text-slate-100" />
+          </div>
+        `;
+      }
+    }
+
+    // Save Credential to Vault
+    async function handleSaveCredential(event) {
+      event.preventDefault();
+      const type = document.getElementById("credType").value;
+      const name = document.getElementById("credName").value;
+      const secretValue = document.getElementById("secretValue")?.value;
+
+      const metadata = {};
+      if (type === "telegram") {
+        metadata.chatId = document.getElementById("metaChatId")?.value;
+      } else if (type === "aws") {
+        metadata.host = document.getElementById("metaHost")?.value;
+        metadata.username = document.getElementById("metaUsername")?.value;
+      } else if (type === "repository") {
+        metadata.url = secretValue;
+        metadata.defaultBranch = document.getElementById("metaBranch")?.value || "main";
+      }
+
+      try {
+        const userId = currentUser.id || currentUser._id;
+        const res = await fetch("/api/credentials", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId, type, name, secretData: secretValue, metadata })
+        });
+        const data = await res.json();
+
+        if (res.ok) {
+          alert("Credential saved securely in vault!");
+          document.getElementById("vaultForm").reset();
+          renderDynamicCredInputs();
+          loadVaultCredentials();
+        } else {
+          alert("Error: " + (data.message || data.error));
+        }
+      } catch (err) {
+        alert("Failed to save credential: " + err.message);
+      }
+    }
+
+    // Load Credentials list
+    async function loadVaultCredentials() {
+      try {
+        const userId = currentUser.id || currentUser._id;
+        const res = await fetch(`/api/credentials/user/${userId}`);
+        const data = await res.json();
+
+        const summaryList = document.getElementById("integrationsSummaryList");
+        const table = document.getElementById("credentialsTable");
+
+        if (res.ok && data.data && data.data.length > 0) {
+          summaryList.innerHTML = data.data.map(c => `
+            <li class="flex items-center justify-between text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 p-2 rounded-lg border border-slate-200/50 dark:border-slate-700/50">
+              <span class="font-bold uppercase text-[10px] bg-primary/20 text-primary px-1.5 py-0.5 rounded">${c.type}</span>
+              <span class="font-medium truncate max-w-[120px]">${c.name}</span>
+            </li>
+          `).join("");
+
+          table.innerHTML = data.data.map(c => `
+            <div class="flex items-center justify-between bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
+              <div>
+                <span class="font-bold text-primary uppercase text-[10px] tracking-wide">${c.type}</span>
+                <p class="font-bold text-slate-800 dark:text-slate-200">${c.name}</p>
+              </div>
+              <button onclick="deleteCredential('${c._id}')" class="text-red-500 hover:text-red-700 font-bold p-1">
+                <span class="material-symbols-outlined text-[18px]">delete</span>
+              </button>
+            </div>
+          `).join("");
+        } else {
+          summaryList.innerHTML = `<li class="text-slate-400 italic">No integrations configured yet.</li>`;
+          table.innerHTML = `<p class="text-xs text-slate-400 italic">No credentials saved yet.</p>`;
+        }
+      } catch (e) {
+        console.error("Error loading credentials:", e);
+      }
+    }
+
+    async function deleteCredential(credId) {
+      if (!confirm("Are you sure you want to delete this integration credential?")) return;
+      try {
+        const userId = currentUser.id || currentUser._id;
+        const res = await fetch(`/api/credentials/${userId}/${credId}`, { method: "DELETE" });
+        if (res.ok) {
+          loadVaultCredentials();
+        }
+      } catch (e) {
+        alert("Failed to delete credential");
+      }
+    }
+
+    // Handle Send User Prompt
+    async function handleSendPrompt(event) {
+      if (event) event.preventDefault();
+      const input = document.getElementById("promptInput");
+      const prompt = input.value.trim();
+      if (!prompt) return;
+
+      input.value = "";
+      appendMessage("user", prompt);
+
+      // Loading Indicator
+      const loadingId = "loading_" + Date.now();
+      appendLoadingIndicator(loadingId);
+
+      const userId = currentUser.id || currentUser._id;
+      const sendBtn = document.getElementById("sendBtn");
+      sendBtn.disabled = true;
+
+      try {
+        const res = await fetch("/api/chat/message", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId, sessionId: currentSessionId, prompt })
+        });
+        const data = await res.json();
+        removeLoadingIndicator(loadingId);
+
+        if (res.ok && data.data) {
+          if (data.data.toolCalls && data.data.toolCalls.length > 0) {
+            appendToolCallBadges(data.data.toolCalls);
+          }
+          appendMessage("model", data.data.reply);
+        } else {
+          appendMessage("model", "⚠️ Error: " + (data.message || data.error));
+        }
+      } catch (err) {
+        removeLoadingIndicator(loadingId);
+        appendMessage("model", "❌ Failed to connect to AI server: " + err.message);
+      } finally {
+        sendBtn.disabled = false;
+      }
+    }
+
+    function appendMessage(role, text) {
+      const feed = document.getElementById("chatFeed");
+      const isUser = role === "user";
+
+      const msgDiv = document.createElement("div");
+      msgDiv.className = `flex gap-4 max-w-3xl ${isUser ? "ml-auto flex-row-reverse" : ""}`;
+
+      const avatarBg = isUser ? "bg-slate-900 dark:bg-slate-700 text-white" : "bg-primary text-white shadow-md shadow-primary/20";
+      const icon = isUser ? "person" : "smart_toy";
+
+      const bubbleBg = isUser 
+        ? "bg-primary text-white" 
+        : "bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200 border border-slate-200/50 dark:border-slate-700/50";
+
+      const formattedText = text.replace(/\n/g, "<br/>").replace(/`([^`]+)`/g, "<code class='bg-slate-200 dark:bg-slate-700 px-1 py-0.5 rounded font-mono text-xs'>$1</code>");
+
+      msgDiv.innerHTML = `
+        <div class="w-8 h-8 rounded-xl ${avatarBg} flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[20px]">${icon}</span>
+        </div>
+        <div class="${bubbleBg} p-4 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap">
+          ${formattedText}
+        </div>
+      `;
+
+      feed.appendChild(msgDiv);
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    function appendToolCallBadges(toolCalls) {
+      const feed = document.getElementById("chatFeed");
+      const toolDiv = document.createElement("div");
+      toolDiv.className = "space-y-2 max-w-2xl";
+
+      toolDiv.innerHTML = toolCalls.map(tc => `
+        <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700/40 p-3 rounded-xl text-xs flex items-center gap-3">
+          <span class="material-symbols-outlined text-amber-500 text-[20px]">construction</span>
+          <div class="flex-1">
+            <span class="font-bold text-amber-900 dark:text-amber-300">Tool Executed: ${tc.toolName}</span>
+            <pre class="mt-1 text-[11px] font-mono text-slate-600 dark:text-slate-300 overflow-x-auto max-h-24">${JSON.stringify(tc.result, null, 2)}</pre>
+          </div>
+        </div>
+      `).join("");
+
+      feed.appendChild(toolDiv);
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    function appendLoadingIndicator(id) {
+      const feed = document.getElementById("chatFeed");
+      const loadingDiv = document.createElement("div");
+      loadingDiv.id = id;
+      loadingDiv.className = "flex gap-4 max-w-3xl";
+      loadingDiv.innerHTML = `
+        <div class="w-8 h-8 rounded-xl bg-primary text-white flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[20px] animate-spin">sync</span>
+        </div>
+        <div class="bg-slate-100 dark:bg-slate-800 p-4 rounded-2xl text-sm text-slate-500 dark:text-slate-400 italic">
+          Gemini AI is processing your request and executing tools...
+        </div>
+      `;
+      feed.appendChild(loadingDiv);
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    function removeLoadingIndicator(id) {
+      const el = document.getElementById(id);
+      if (el) el.remove();
+    }
+
+    async function loadChatHistory() {
+      try {
+        const userId = currentUser.id || currentUser._id;
+        const res = await fetch(`/api/chat/history/${userId}/${currentSessionId}`);
+        const data = await res.json();
+
+        if (res.ok && data.data && data.data.length > 0) {
+          const feed = document.getElementById("chatFeed");
+          feed.innerHTML = "";
+          data.data.forEach(msg => {
+            if (msg.toolCalls && msg.toolCalls.length > 0) {
+              appendToolCallBadges(msg.toolCalls);
+            }
+            if (msg.content) {
+              appendMessage(msg.role, msg.content);
+            }
+          });
+        }
+      } catch (e) {
+        console.error("Error loading chat history:", e);
+      }
+    }
+
+    async function clearChatHistory() {
+      try {
+        const userId = currentUser.id || currentUser._id;
+        await fetch(`/api/chat/history/${userId}/${currentSessionId}`, { method: "DELETE" });
+        location.reload();
+      } catch (e) {
+        alert("Failed to clear chat history");
+      }
+    }
+  </script>
+</body>
+</html>
