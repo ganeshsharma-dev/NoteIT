@@ -141,7 +141,6 @@
 </div>
 </footer>
 <script>
-    const API = "http://localhost:5000";
     const signupForm = document.getElementById("signup-form");
 
     if (localStorage.getItem("data")) {
@@ -161,7 +160,7 @@
         document.getElementById("regMsg").className = "mt-2 text-sm font-semibold text-center";
 
         try {
-            const res = await fetch(API + "/register", {
+            const res = await fetch("/register", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ name, email, mobile, password }),
@@ -175,11 +174,11 @@
                 setTimeout(() => { window.location.href = 'login.html'; }, 1500);
             } else {
                 if (data.field === "email") {
-                    document.getElementById("emailError").innerText = data.error;
+                    document.getElementById("emailError").innerText = data.message;
                 } else if (data.field === "mobile") {
-                    document.getElementById("mobileError").innerText = data.error;
+                    document.getElementById("mobileError").innerText = data.message;
                 } else {
-                    document.getElementById("regMsg").innerText = data.error || "Registration failed";
+                    document.getElementById("regMsg").innerText = data.message || "Registration failed";
                     document.getElementById("regMsg").className = "mt-2 text-sm font-semibold text-center text-red-500";
                 }
             }

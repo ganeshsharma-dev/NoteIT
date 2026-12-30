@@ -1,48 +1,67 @@
+const path = require("path");
+// Loaded first so every module sees the settings. "authentication.env" is the older file name.
+require("dotenv").config({ path: [path.join(__dirname, ".env"), path.join(__dirname, "authentication.env")], quiet: true });
+
 const express = require("express");
 const mongoose = require("mongoose");
-const bodyParser = require("body-parser");
-const path = require("path");
 const cors = require("cors");
 
-const authRoutes = require("./routes/auth"); // adjust path if needed
-const noteRoutes = require("./routes/noteRoutes"); // adjust path if needed
-const credentialRoutes = require("./routes/credentialRoutes");
-const chatRoutes = require("./routes/chatRoutes");
+const authRoutes = require("./routes/auth");
+const noteRoutes = require("./routes/noteRoutes");
+
+const PORT = Number(process.env.PORT) || 5000;
+const HOST = process.env.HOST || "127.0.0.1";
+const agentEnabled = process.env.ENABLE_AGENT === "true";
 
 const app = express();
+app.disable("x-powered-by");
+// Behind nginx on the same machine: take the client address and protocol from its headers.
+app.set("trust proxy", "loopback");
 
-app.use(cors());
-app.use(bodyParser.json());
+app.use((req, res, next) => {
+  res.set({
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+  });
+  next();
+});
 
+// The web pages are served by this app, so other origins are refused unless listed.
+const corsOrigins = (process.env.CORS_ORIGINS || "").split(",").map((o) => o.trim()).filter(Boolean);
+app.set("corsOrigins", corsOrigins);
+if (corsOrigins.length) app.use(cors({ origin: corsOrigins, credentials: true }));
 
-require("dotenv").config();
-
-//mongoose.connect(process.env.MONGO_URI)
-// Connect MongoDB
-// Force DNS resolution using public DNS servers
-const { setServers } = require("dns");
-setServers(["1.1.1.1", "8.8.8.8"]);
-
-const mongoURI = process.env.MONGO_ATLAS || process.env.MONGO_URI || "mongodb://127.0.0.1:27017/noteit";
-
-console.log("authRoutes:", authRoutes);
-console.log("noteRoutes:", noteRoutes);
-console.log("Connecting with URI:", mongoURI);
-
-mongoose.connect(mongoURI)
-.then(() => console.log("MongoDB Connected"))
-.catch(err => console.log("MongoDB connection error:", err.message));
-
-
-// Use auth routes
-app.use("/", authRoutes); // This mounts /register and /login routes
-app.use("/api/notes", noteRoutes); // Notes API
-app.use("/api/credentials", credentialRoutes); // Integration Vault API
-app.use("/api/chat", chatRoutes); // Gemini AI Chat API
-
-
-// Serve static files (your index.html)
 app.use(express.static(path.join(__dirname, "public")));
 
+app.use(express.json({ limit: "200kb" }));
+app.use((req, res, next) => {
+  if (req.body === undefined || req.body === null || Array.isArray(req.body)) req.body = {};
+  next();
+});
 
-app.listen(5000,"0.0.0.0",() => console.log("Server running on http://localhost:5000"));
+app.use("/", authRoutes);
+app.use("/api/notes", noteRoutes);
+
+// The AI agent runs git and SSH from this machine, so it is off unless switched on.
+if (agentEnabled) {
+  app.use("/api/credentials", require("./routes/credentialRoutes"));
+  app.use("/api/chat", require("./routes/chatRoutes"));
+}
+
+app.use((err, req, res, next) => {
+  const status = err.status || 500;
+  if (status >= 500) console.error("Request failed:", err.message);
+  res.status(status).json({ status: "error", message: status >= 500 ? "Server error" : "Invalid request" });
+});
+
+// Optional: use specific DNS servers when the local resolver cannot look up Atlas.
+if (process.env.DNS_SERVERS) require("dns").setServers(process.env.DNS_SERVERS.split(","));
+
+const mongoURI = process.env.MONGO_ATLAS || process.env.MONGO_URI || "mongodb://127.0.0.1:27017/noteit";
+mongoose
+  .connect(mongoURI)
+  .then(() => console.log("MongoDB Connected"))
+  .catch((err) => console.error("MongoDB connection error:", err.name));
+
+app.listen(PORT, HOST, () => console.log(`Server running on http://${HOST}:${PORT}`));

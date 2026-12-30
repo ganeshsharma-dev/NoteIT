@@ -202,7 +202,7 @@
 
                     <div class="flex items-center gap-2">
                         <span class="text-xs font-black text-slate-400 uppercase tracking-widest">Permission:</span>
-                        <span class="text-xs font-black text-primary px-3 py-1 bg-primary/10 rounded-lg">READ</span>
+                        <span id="viewDetailPermission" class="text-xs font-black text-primary px-3 py-1 bg-primary/10 rounded-lg">READ</span>
                     </div>
                 </div>
             </div>
@@ -242,6 +242,14 @@
                 <p class="text-[11px] text-slate-400 font-medium px-2 italic">Note: The recipient must have a registered NoteIT account.</p>
             </div>
             
+            <div class="space-y-2">
+                <label for="sharePermission" class="text-xs font-black uppercase tracking-widest text-slate-400 ml-1">Permission</label>
+                <select id="sharePermission" class="w-full bg-slate-50 text-base font-bold text-slate-800 border-2 border-slate-100 p-3 rounded-2xl">
+                    <option value="read">Can view</option>
+                    <option value="edit">Can edit</option>
+                </select>
+            </div>
+
             <div id="shareStatus" class="hidden px-4 py-3 rounded-xl text-sm font-bold text-center"></div>
 
             <div class="bg-primary/5 rounded-2xl p-4 border border-dashed border-primary/20 flex gap-4 items-start">
@@ -261,5 +269,6 @@
     </div>
 </div>
 
+<script src="/JS/session.js"></script>
 <script src="/JS/notes.js"></script>
 </body></html>

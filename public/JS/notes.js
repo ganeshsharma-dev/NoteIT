@@ -29,6 +29,7 @@
         applyView(currentView);
         });
 
+        const API = "/api/notes";
         let currentNotes = [];
         let currentTab = localStorage.getItem("currentTab") || "notes";
 
@@ -96,8 +97,6 @@
         }
 
 
-        const API = "/api/notes";
-
         async function saveNote() {
             const title = noteTitleInput.value
             const content = noteBodyInput.value
@@ -112,25 +111,22 @@
             };
 
             try {
-                const res = await fetch(API + "", {
+                const res = await apiFetch(API, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(newNote),
                 });
                 const data = await res.json();
                 if (res.ok) {
-                    // Server sends back { message, note }
                     renderNotes();
                     closeModal();
                 } else {
-                    alert(data.error || "Error saving note");
+                    alert(data.message || "Error saving note");
                 }
             } catch (error) {
                 console.error("Error saving note:", error);
                 alert("Failed to connect to the server");
             }
-            renderNotes();
-            closeModal();
         }
 
         async function updateNote(noteIdString) {
@@ -140,7 +136,7 @@
             const user = JSON.parse(localStorage.getItem("data"));
 
             try {
-                const response = await fetch(`${API}/${user.id}/${noteIdString}`, {
+                const response = await apiFetch(`${API}/${user.id}/${noteIdString}`, {
                     method: "PUT",
                     headers: {
                         "Content-Type": "application/json",
@@ -154,7 +150,7 @@
                     renderNotes();
                     closeModal();
                 } else {
-                    alert("❌ " + data.error);
+                    alert("❌ " + data.message);
                 }
             } catch (error) {
                 console.error("Error updating note:", error);
@@ -166,7 +162,7 @@
             const noteId = noteIdString
             const user = JSON.parse(localStorage.getItem("data"));
             try {
-                const response = await fetch(`${API}/${user.id}/${noteIdString}`, {
+                const response = await apiFetch(`${API}/${user.id}/${noteIdString}`, {
                     method: "DELETE",
                 });
 
@@ -178,7 +174,7 @@
                     renderNotes();
                     closeModal();
                 } else {
-                    alert("❌ " + data.error);
+                    alert("❌ " + data.message);
                 }
             } catch (error) {
                 console.error("Error Deleting note:", error);
@@ -187,10 +183,6 @@
 
         }
 
-        function logout() {
-            localStorage.removeItem("data");
-            window.location.href = "index.html";
-        }
         function openViewModal(note) {
             viewNoteTitle.textContent = note.title;
             viewNoteContent.textContent = note.content;
@@ -229,8 +221,6 @@
     const noteId = noteEl.dataset.id;
     const isShared = noteEl.dataset.isShared;
 
-    console.log("Card Clicked:", { noteId, isShared });
-
     let note;
     if (isShared === "true") {
         note = currentNotes.find(n => (n.shareId === noteId || n._id === noteId || String(n.shareId) === noteId));
@@ -246,14 +236,14 @@
     // ⭐ Favorite
     if (event.target.classList.contains("fav-btn") || event.target.closest(".fav-btn")) {
         event.stopPropagation();
-        await toggleFavorite(noteId);
+        await toggleFavorite(note.noteId || noteId);
         return;
     }
 
     // 🔗 Share
     if (event.target.classList.contains("share-btn") || event.target.closest(".share-btn")) {
         event.stopPropagation();
-        openShareModal(noteId);
+        openShareModal(note.noteId || noteId);
         return;
     }
 
@@ -281,7 +271,9 @@
     // 👁 View (click anywhere else)
     if (isShared === "true") {
         viewNoteTitle.textContent = note.title || 'Untitled';
-        viewNoteContent.textContent = note.contentPreview || 'No preview available.';
+        viewNoteContent.textContent = note.content || 'No preview available.';
+        const permissionLabel = document.getElementById("viewDetailPermission");
+        if (permissionLabel) permissionLabel.textContent = note.permission === "edit" ? "EDIT" : "READ";
         
         const detailsSection = document.getElementById("viewNoteDetails");
         const revokeBtn = document.getElementById("viewModalRevokeBtn");
@@ -334,7 +326,7 @@
             modalSaveBtn.textContent = "Update Note";
             noteTitleInput.value = note.title;
             noteBodyInput.value = note.content;
-            hiddenNoteId.value = note.id;
+            hiddenNoteId.value = note.noteId || note.id;
             noteTitleInput.disabled = false;
             noteBodyInput.disabled = false;
             noteModal.style.display = "flex";
@@ -354,7 +346,7 @@
     async function toggleFavorite(noteId) {
         const user = JSON.parse(localStorage.getItem("data"));
         try {
-            const res = await fetch(`${API}/${user.id}/${noteId}/favorite`, {
+            const res = await apiFetch(`${API}/${user.id}/${noteId}/favorite`, {
                 method: "PATCH"
             });
             if (res.ok) {
@@ -377,6 +369,8 @@
             return;
         }
         shareNoteIdInput.value = noteId;
+        const permissionInput = document.getElementById("sharePermission");
+        if (permissionInput) permissionInput.value = "read";
         shareToInput.value = "";
         shareModal.style.display = "flex";
     }
@@ -393,8 +387,6 @@
         const ownerId = user.id || user._id || user.uid;
         const shareId = item.shareId || item._id || item.id;
 
-        console.log("🛫 Revocation Payload:", { shareId, ownerId, item });
-
         if (!shareId || shareId === "undefined") {
             console.error("🛑 Revoke shareId is missing/invalid!");
             alert("Error: Share record ID is missing. Please refresh the page.");
@@ -408,19 +400,15 @@
         }
 
         const url = `${API}/revoke-share/${shareId}/${ownerId}`;
-        console.log("🔗 Revoke Fetch URL:", url);
-
         try {
-            const res = await fetch(url, {
+            const res = await apiFetch(url, {
                 method: "DELETE"
             });
             const data = await res.json();
             if (res.ok) {
-                console.log("🎉 Revoke SUCCESS:", data);
                 alert("Access revoked successfully");
                 renderNotes();
             } else {
-                console.error("🚩 Revoke FAILED:", data);
                 alert(data.message || "Failed to revoke access");
             }
         } catch (err) {
@@ -467,10 +455,11 @@
         }
 
         try {
-            const res = await fetch(`${API}/share-note`, {
+            const permission = document.getElementById("sharePermission")?.value || "read";
+            const res = await apiFetch(`${API}/share-note`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ noteId, ownerId, identifier })
+                body: JSON.stringify({ noteId, identifier, permission })
             });
 
             const data = await res.json();
@@ -504,7 +493,7 @@
     if (currentTab === "favorites") fetchUrl = `${API}/${user.id}/favorites`;
     else if (currentTab === "shared") fetchUrl = `${API}/user/shared-notes/${user.id}`;
 
-    fetch(fetchUrl)
+    apiFetch(fetchUrl)
         .then(res => {
             if (res.status === 404) return { data: [] }; 
             if (!res.ok) throw new Error("Failed to fetch notes");
@@ -524,23 +513,25 @@
 
             if (currentTab === "shared") {
                 notesList.innerHTML = notes.map(item => `
-                    <div class="note bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 flex items-center justify-between cursor-pointer transition-all hover:shadow-md h-[90px]" data-id="${item.shareId || item._id}" data-is-shared="true">
+                    <div class="note bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 flex items-center justify-between cursor-pointer transition-all hover:shadow-md h-[90px]" data-id="${escapeHtml(item.shareId || item._id)}" data-is-shared="true">
                         <div class="flex-1 min-w-0 pr-4 pointer-events-none">
                             <h3 class="font-bold text-[16px] text-slate-900 dark:text-slate-100 truncate flex items-center gap-2">
-                                ${item.title || 'Untitled'}
+                                ${escapeHtml(item.title || 'Untitled')}
                                 <span class="text-[10px] uppercase tracking-tighter px-1.5 py-0.5 bg-primary/10 text-primary rounded-md">Shared</span>
                             </h3>
-                            <p class="text-[13px] text-slate-500 dark:text-slate-400 truncate mt-1">${item.contentPreview ? item.contentPreview : ""}</p>
+                            <p class="text-[13px] text-slate-500 dark:text-slate-400 truncate mt-1">${escapeHtml(item.contentPreview)}</p>
                         </div>
                         <div class="flex flex-col items-end shrink-0 gap-1.5 relative z-10">
                             <span class="text-[11px] text-slate-400 whitespace-nowrap pointer-events-none">${new Date(item.sharedAt).toDateString()}</span>
-                            <span class="text-[11px] text-primary/70 font-black italic select-none pointer-events-none">By: ${item.sharedBy ? item.sharedBy.name : 'Unknown'}</span>
+                            <span class="text-[11px] text-primary/70 font-black italic select-none pointer-events-none">By: ${escapeHtml(item.sharedBy ? item.sharedBy.name : 'Unknown')}</span>
                             <div class="flex items-center gap-3">
-                                <button class="text-[16px] transition-transform hover:scale-125 fav-btn" title="Favorite">
-                                    ${item.isFavorite ? "⭐" : "☆"}
-                                </button>
-                                <button class="text-[16px] transition-transform hover:scale-125 share-btn" title="Share">🔗</button>
-                                <button class="text-[16px] transition-transform hover:scale-125 edit-btn" title="Edit">✏️</button>
+                                ${item.sharedType === 'shared_by_me' ? `
+                                    <button class="text-[16px] transition-transform hover:scale-125 fav-btn" title="Favorite">${item.isFavorite ? "⭐" : "☆"}</button>
+                                    <button class="text-[16px] transition-transform hover:scale-125 share-btn" title="Share">🔗</button>
+                                ` : ''}
+                                ${item.sharedType === 'shared_by_me' || item.permission === 'edit' ? `
+                                    <button class="text-[16px] transition-transform hover:scale-125 edit-btn" title="Edit">✏️</button>
+                                ` : ''}
                                 ${item.sharedType === 'shared_by_me' ? `
                                     <button class="text-[16px] transition-transform hover:scale-125 revoke-btn" title="Revoke Access">🚫</button>
                                 ` : ''}
@@ -550,10 +541,10 @@
                 `).join("");
             } else {
                 notesList.innerHTML = notes.map(note => `
-                    <div class="note bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 flex items-center justify-between cursor-pointer transition-all hover:shadow-md h-[90px]" data-id="${note.id || note._id}">
+                    <div class="note bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 flex items-center justify-between cursor-pointer transition-all hover:shadow-md h-[90px]" data-id="${escapeHtml(note.id || note._id)}">
                         <div class="flex-1 min-w-0 pr-4 pointer-events-none">
-                            <h3 class="font-bold text-[16px] text-slate-900 dark:text-slate-100 truncate">${note.title}</h3>
-                            <p class="text-[13px] text-slate-500 dark:text-slate-400 truncate mt-1">${note.content}</p>
+                            <h3 class="font-bold text-[16px] text-slate-900 dark:text-slate-100 truncate">${escapeHtml(note.title)}</h3>
+                            <p class="text-[13px] text-slate-500 dark:text-slate-400 truncate mt-1">${escapeHtml(note.content)}</p>
                         </div>
                         <div class="flex flex-col items-end shrink-0 gap-1.5 relative z-10">
                             <span class="text-[12px] text-slate-400 whitespace-nowrap pointer-events-none">${new Date(note.date).toDateString()}</span>

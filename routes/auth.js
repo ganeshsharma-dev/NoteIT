@@ -1,260 +1,191 @@
-require('dotenv').config({ path: 'authentication.env' });
 const express = require("express");
 const router = express.Router();
 const bcrypt = require("bcryptjs");
 const User = require("../models/user");
-const nodemailer = require("nodemailer");
-const crypto = require("crypto");
 const Support = require("../models/support");
-
-
-
+const Session = require("../models/session");
+const Note = require("../models/note");
+const SharedNote = require("../models/sharedNotes");
+const Credential = require("../models/credential");
+const ChatMessage = require("../models/chatMessage");
+const limits = require("../middleware/rateLimit");
+const v = require("../middleware/validate");
+const { requireAuth, createSession, destroySession, sha256, newToken } = require("../middleware/session");
+const { sendPasswordReset } = require("../services/mailer");
 const { successResponse, errorResponse } = require("../utils/apiResponse");
 
-router.post("/register", async (req, res) => {
+const RESET_MINUTES = 30;
+const BAD_LINK = "This reset link is invalid or has expired";
+// Compared against when no account matches, so both cases take about the same time.
+const DUMMY_HASH = bcrypt.hashSync("no-such-account", 10);
+
+const profile = (user) => ({ id: user._id, name: user.name, email: user.email, mobile: user.mobile });
+
+// Logs the reason without request data and answers without internal details.
+const handle = (label, fn) => async (req, res) => {
   try {
-    const { name, email, mobile, password } = req.body;
-
-    const mobileNumber = Number(mobile);
-    if (isNaN(mobileNumber)) {
-      return errorResponse(res, "Invalid mobile number", 400, "mobile");
-    }
-
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    const newUser = new User({
-      name,
-      email,
-      mobile: mobileNumber,
-      password: hashedPassword,
-    });
-
-    await newUser.save();
-
-    return successResponse(
-      res,
-      "User registered successfully!",
-      {
-        name: newUser.name,
-        email: newUser.email,
-        mobile: newUser.mobile
-      },
-      201
-    );
-
+    await fn(req, res);
   } catch (error) {
     if (error.code === 11000) {
       const field = Object.keys(error.keyPattern)[0];
-      const fieldError =
-        field === "email"
-          ? "Email already registered"
-          : field === "mobile"
-          ? "Mobile number already registered"
-          : "Duplicate value";
-
-      return errorResponse(res, fieldError, 400, field);
+      const message = field === "email" ? "Email already registered"
+        : field === "mobile" ? "Mobile number already registered" : "Duplicate value";
+      return errorResponse(res, message, 400, field);
     }
-
-    console.error("Registration error:", error);
-    return errorResponse(res, "Something went wrong. Please try again.", 500);
+    console.error(`${label}:`, error.message);
+    errorResponse(res, "Something went wrong. Please try again.", 500);
   }
-});
+};
 
+router.post("/register", limits.register, handle("Registration error", async (req, res) => {
+  const name = v.text(req.body.name, 100);
+  const email = v.email(req.body.email);
+  const mobile = v.mobile(req.body.mobile);
+  const password = v.newPassword(req.body.password);
 
-// Login
-router.post("/login", async (req, res) => {
-  try {
-    const { identifier, password } = req.body;
+  if (!name) return errorResponse(res, "Name is required", 400, "name");
+  if (!email) return errorResponse(res, "Invalid email address", 400, "email");
+  if (!mobile) return errorResponse(res, "Invalid mobile number", 400, "mobile");
+  if (!password) return errorResponse(res, v.PASSWORD_RULE, 400, "password");
 
-    if (!identifier || !password) {
-      return errorResponse(res, "Email/Mobile and Password are required", 400);
-    }
+  const user = await User.create({ name, email, mobile: Number(mobile), password: await bcrypt.hash(password, 10) });
 
-    let user;
-    if (isNaN(identifier)) {
-      user = await User.findOne({ email: identifier });
-    } else {
-      user = await User.findOne({ mobile: identifier });
-    }
+  return successResponse(res, "User registered successfully!",
+    { name: user.name, email: user.email, mobile: user.mobile }, 201);
+}));
 
-    if (!user) {
-      return errorResponse(res, "User not found", 400);
-    }
+router.post("/login", limits.loginByIp, limits.loginByAccount, handle("Login error", async (req, res) => {
+  const identifier = v.text(req.body.identifier, 254);
+  const password = v.password(req.body.password);
+  if (!identifier || !password) return errorResponse(res, "Email/Mobile and Password are required", 400);
 
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-      return errorResponse(res, "Invalid credentials", 400);
-    }
+  const query = /^\d+$/.test(identifier) ? { mobile: Number(identifier) } : { email: identifier };
+  const user = await User.findOne(query);
+  const isMatch = await bcrypt.compare(password, user ? user.password : DUMMY_HASH);
+  if (!user || !isMatch) return errorResponse(res, "Invalid credentials", 400);
 
-    return successResponse(res, "Login successful", {
-      id: user._id,
-      name: user.name,
-      email: user.email,
-      mobile: user.mobile
-    });
+  const token = await createSession(req, res, user._id);
+  return successResponse(res, "Login successful", { ...profile(user), token });
+}));
 
-  } catch (err) {
-    console.error(err);
-    return errorResponse(res, "Server error", 500);
+router.post("/logout", handle("Logout error", async (req, res) => {
+  await destroySession(req, res);
+  return successResponse(res, "Logged out");
+}));
+
+async function issueResetLink(email, appUrl) {
+  const user = await User.findOne({ email });
+  if (!user) return;
+
+  const token = newToken();
+  user.resetTokenHash = sha256(token);
+  user.resetTokenExpires = new Date(Date.now() + RESET_MINUTES * 60 * 1000);
+  await user.save();
+
+  // The token sits after "#", so it is never sent to the server or written to access logs.
+  await sendPasswordReset(user.email, user.name, `${appUrl}/reset-password.html#token=${token}`, RESET_MINUTES);
+}
+
+router.post("/forgot-password", limits.forgotPassword, handle("Forgot password error", async (req, res) => {
+  const email = v.email(req.body.email);
+  if (!email) return errorResponse(res, "A valid email is required", 400);
+
+  // Built from configuration only. A link built from the Host header could point anywhere.
+  const appUrl = (process.env.APP_URL || "").replace(/\/+$/, "");
+  if (!appUrl || !process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+    console.error("Password reset is not configured: set APP_URL, EMAIL_USER and EMAIL_PASS");
+    return errorResponse(res, "Password reset is not available right now", 503);
   }
-});
 
+  // Not awaited: the answer and its timing are the same whether or not the account exists.
+  issueResetLink(email, appUrl).catch((err) => console.error("Password reset email failed:", err.message));
 
+  return successResponse(res, "If an account exists for this email, a reset link has been sent.");
+}));
 
-router.post("/forgot-password", async (req, res) => {
-    try {
-        const { email } = req.body;
+router.post("/reset-password", limits.resetPassword, handle("Reset password error", async (req, res) => {
+  const token = v.text(req.body.token, 100);
+  const password = v.newPassword(req.body.password);
+  if (!token) return errorResponse(res, BAD_LINK, 400);
+  if (!password) return errorResponse(res, v.PASSWORD_RULE, 400, "password");
 
-        if (!email) {
-            return res.status(400).json({ message: "Email is required" });
-        }
+  // Matching and clearing the token in one operation makes the link single use.
+  const user = await User.findOneAndUpdate(
+    { resetTokenHash: sha256(token), resetTokenExpires: { $gt: new Date() } },
+    { $set: { password: await bcrypt.hash(password, 10) }, $unset: { resetTokenHash: 1, resetTokenExpires: 1 } }
+  );
+  if (!user) return errorResponse(res, BAD_LINK, 400);
 
-        const user = await User.findOne({ email });
-        if (!user) {
-            return res.status(404).json({ message: "User not found with this email" });
-        }
+  await Session.deleteMany({ userId: user._id });
+  return successResponse(res, "Password changed. You can now log in.");
+}));
 
-        // Generate random 6-digit numeric password
-        const newPassword = Math.floor(100000 + Math.random() * 900000).toString();
-
-        // Hash the new password
-        const hashedPassword = await bcrypt.hash(newPassword, 10);
-
-        // Update user password in DB
-        user.password = hashedPassword;
-        await user.save();
-
-        // Configure NodeMailer
-        const transporter = nodemailer.createTransport({
-            service: "Gmail",
-            auth: {
-                user: process.env.EMAIL_USER,
-                pass: process.env.EMAIL_PASS,
-            },
-        });
-
-        // Email options
-        const mailOptions = {
-            from: `"Support" <${process.env.EMAIL_USER}>`,
-            to: user.email,
-            subject: "Your New Temporary Password",
-            text: `Hello ${user.name},\n\nYour new temporary password is: ${newPassword}\n\nPlease log in and change it immediately.\n\nRegards,\nTeam`,
-        };
-
-        // Send email
-        await transporter.sendMail(mailOptions);
-
-        res.status(200).json({ message: "A new password has been sent to your email." });
-
-    } catch (err) {
-        console.error("Forgot password error:", err);
-        res.status(500).json({ message: "Server error" });
-    }
-});
-
-router.post("/update-profile", async (req, res) => {
-  try {
-    const { id, name, email,mobile } = req.body;
-
-    // 1️⃣ Validate input
-    if (!id || !name || !email || !mobile) {
-      return errorResponse(res, "All fields are required", 400);
-    }
-
-    // 2️⃣ Find user by ID
-    const user = await User.findById(id);
-    if (!user) {
-      return errorResponse(res, "User not found", 404);
-    }
-
-
-     // 3️⃣ Update values
-    user.name = name;
-    user.email = email;
-    user.mobile = mobile;
-     await user.save();
-
-    // 5️⃣ Update profile
-     return successResponse(res, "User Profile Updated Sucessfully", {
-      id: user._id,
-      name: user.name,
-      email: user.email,
-      mobile: user.mobile
-    });
-
-   
-  } catch (error) {
-    console.error("Profile Updated:", error);
-    return errorResponse(res, "Server error", 500);
+router.post("/change-password", requireAuth, limits.passwordCheck, handle("Change password error", async (req, res) => {
+  const current = v.password(req.body.currentPassword);
+  const next = v.newPassword(req.body.newPassword);
+  if (!current) return errorResponse(res, "Current password is required", 400, "currentPassword");
+  if (!next) return errorResponse(res, v.PASSWORD_RULE, 400, "newPassword");
+  if (req.body.confirmPassword !== undefined && req.body.confirmPassword !== next) {
+    return errorResponse(res, "Passwords do not match", 400, "confirmPassword");
   }
-});
-
-
-router.post("/delete-account", async (req, res) => {
-  try {
-    const { id, password } = req.body;
-
-    // 1️⃣ Validate input
-    if (!id || !password) {
-      return errorResponse(res, "User ID and password are required", 400);
-    }
-
-    // 2️⃣ Find user
-    const user = await User.findById(id);
-    if (!user) {
-      return errorResponse(res, "User not found", 404);
-    }
-
-    // 3️⃣ Verify password
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-      return errorResponse(res, "Incorrect password", 400, "password");
-    }
-
-    // 4️⃣ Delete account
-    await User.findByIdAndDelete(id);
-
-    return successResponse(res, "Account deleted successfully");
-
-  } catch (error) {
-    console.error("Delete account error:", error);
-    return errorResponse(res, "Server error", 500);
+  if (!(await bcrypt.compare(current, req.user.password))) {
+    return errorResponse(res, "Current password is incorrect", 400, "currentPassword");
   }
-});
 
-router.post("/help-support", async (req, res) => {
-  try {
-    const { userId, message } = req.body;
+  req.user.password = await bcrypt.hash(next, 10);
+  req.user.resetTokenHash = undefined;
+  req.user.resetTokenExpires = undefined;
+  await req.user.save();
+  // Sign out every other device.
+  await Session.deleteMany({ userId: req.userId, tokenHash: { $ne: req.tokenHash } });
 
-    // 1️⃣ Validate
-    if (!userId || !message) {
-      return errorResponse(res, "User ID and message are required", 400);
-    }
+  return successResponse(res, "Password changed successfully");
+}));
 
-    // 2️⃣ Check user exists
-    const user = await User.findById(userId);
-    if (!user) {
-      return errorResponse(res, "User not found", 404);
-    }
+router.post("/update-profile", requireAuth, handle("Profile update error", async (req, res) => {
+  const name = v.text(req.body.name, 100);
+  const email = v.email(req.body.email);
+  const mobile = v.mobile(req.body.mobile);
+  if (!name || !email || !mobile) return errorResponse(res, "A name, valid email and mobile number are required", 400);
 
-    // 3️⃣ Save support request
-    const supportTicket = await Support.create({
-      userId,
-      message
-    });
+  req.user.name = name;
+  req.user.email = email;
+  req.user.mobile = Number(mobile);
+  await req.user.save();
 
-    return successResponse(res, "Support request submitted successfully", {
-      ticketId: supportTicket._id,
-      status: supportTicket.status,
-      message: supportTicket.message
-    });
+  return successResponse(res, "User Profile Updated Sucessfully", profile(req.user));
+}));
 
-  } catch (error) {
-    console.error("Help support error:", error);
-    return errorResponse(res, "Server error", 500);
+router.post("/delete-account", requireAuth, limits.passwordCheck, handle("Delete account error", async (req, res) => {
+  const password = v.password(req.body.password);
+  if (!password) return errorResponse(res, "Password is required", 400, "password");
+  if (!(await bcrypt.compare(password, req.user.password))) {
+    return errorResponse(res, "Incorrect password", 400, "password");
   }
-});
 
+  const userId = req.user._id;
+  const noteIds = await Note.find({ userId }).distinct("_id");
+  await SharedNote.deleteMany({ $or: [{ sharedBy: userId }, { sharedTo: userId }, { noteId: { $in: noteIds } }] });
+  await Promise.all([
+    Note.deleteMany({ userId }),
+    Support.deleteMany({ userId }),
+    Credential.deleteMany({ userId }),
+    ChatMessage.deleteMany({ userId }),
+  ]);
+  await destroySession(req, res);
+  await Session.deleteMany({ userId });
+  await User.deleteOne({ _id: userId });
 
+  return successResponse(res, "Account deleted successfully");
+}));
+
+router.post("/help-support", requireAuth, limits.support, handle("Help support error", async (req, res) => {
+  const message = v.text(req.body.message, 5000);
+  if (!message) return errorResponse(res, "A message is required", 400);
+
+  const ticket = await Support.create({ userId: req.userId, message });
+  return successResponse(res, "Support request submitted successfully",
+    { ticketId: ticket._id, status: ticket.status, message: ticket.message });
+}));
 
 module.exports = router;

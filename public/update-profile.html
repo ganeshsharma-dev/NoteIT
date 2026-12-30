@@ -133,8 +133,8 @@
 </footer>
 </div>
 
+<script src="/JS/session.js"></script>
 <script>
-    const API = "http://localhost:5000";
     const user = JSON.parse(localStorage.getItem("data"));
 
     if (!user) {
@@ -156,10 +156,10 @@
         msgDiv.className = "text-sm font-semibold text-center text-slate-500";
 
         try {
-            const res = await fetch(API + "/update-profile", {
+            const res = await apiFetch("/update-profile", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ id: user.id, name, email, mobile }),
+                body: JSON.stringify({ name, email, mobile }),
             });
             const data = await res.json();
             
@@ -170,7 +170,7 @@
                 msgDiv.className = "text-sm font-semibold text-center text-green-500";
                 setTimeout(() => window.location.href = 'profile.html', 1500);
             } else {
-                msgDiv.innerText = data.error || "Failed to update.";
+                msgDiv.innerText = data.message || "Failed to update.";
                 msgDiv.className = "text-sm font-semibold text-center text-red-500";
             }
         } catch(err) {

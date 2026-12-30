@@ -1,81 +1,59 @@
-const { exec } = require("child_process");
+const { execFile } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
 
+// Values may not start with "-", so none of them can be read as an ssh option.
+const HOST = /^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/;
+const USER = /^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/;
+
 /**
- * Execute command on remote server via SSH or local script runner
- * @param {object} params
- * @param {string} params.host - Server IP or domain
- * @param {string} params.username - SSH username (e.g., ubuntu, ec2-user, root)
- * @param {string} [params.privateKey] - SSH Private Key string
- * @param {string} [params.password] - SSH password if using pass auth
- * @param {number} [params.port=22] - SSH port
- * @param {string} params.command - Command to execute on remote server
+ * Execute a command on a remote server over SSH. The command runs on the remote server only:
+ * nothing is passed through a shell on this machine.
  * @returns {Promise<{success: boolean, stdout: string, stderr: string, error?: string}>}
  */
 async function executeSSHCommand({ host, username, privateKey, password, port = 22, command }) {
-  return new Promise((resolve) => {
-    if (!host || !username || !command) {
-      return resolve({
-        success: false,
-        stdout: "",
-        stderr: "",
-        error: "Host, username, and command are required for SSH execution."
-      });
+  const portNumber = Number(port);
+  if (!HOST.test(host || "") || !USER.test(username || "") || !command ||
+      !Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) {
+    return { success: false, stdout: "", stderr: "", error: "A valid host, username, port and command are required." };
+  }
+
+  let keyDir = null;
+  let program = "ssh";
+  const env = { ...process.env };
+  const args = ["-o", "StrictHostKeyChecking=accept-new", "-p", String(portNumber)];
+
+  try {
+    if (privateKey) {
+      // The key is written to a private temporary folder and removed afterwards.
+      keyDir = fs.mkdtempSync(path.join(os.tmpdir(), "noteit-key-"));
+      const keyFile = path.join(keyDir, "key.pem");
+      fs.writeFileSync(keyFile, privateKey.trim() + "\n", { mode: 0o600 });
+      args.push("-o", "BatchMode=yes", "-i", keyFile);
+    } else if (password) {
+      // sshpass reads the password from the environment, not the process list.
+      program = "sshpass";
+      env.SSHPASS = password;
+      args.unshift("-e", "ssh");
     }
+    args.push("--", `${username}@${host}`, String(command));
 
-    let keyFilePath = null;
-    let sshCmd = "";
-
-    try {
-      if (privateKey) {
-        // Save private key temporarily in temp directory securely
-        const tmpDir = os.tmpdir();
-        keyFilePath = path.join(tmpDir, `aws_key_${Date.now()}_${Math.random().toString(36).substring(7)}.pem`);
-        fs.writeFileSync(keyFilePath, privateKey.trim() + "\n", { mode: 0o600 });
-
-        sshCmd = `ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i "${keyFilePath}" -p ${port} ${username}@${host} "${command.replace(/"/g, '\\"')}"`;
-      } else if (password) {
-        // If password authentication is provided, use sshpass if available or basic command
-        sshCmd = `sshpass -p "${password.replace(/"/g, '\\"')}" ssh -o StrictHostKeyChecking=no -p ${port} ${username}@${host} "${command.replace(/"/g, '\\"')}"`;
-      } else {
-        sshCmd = `ssh -o StrictHostKeyChecking=no -p ${port} ${username}@${host} "${command.replace(/"/g, '\\"')}"`;
-      }
-
-      exec(sshCmd, { timeout: 60000 }, (error, stdout, stderr) => {
-        // Clean up temp key file if created
-        if (keyFilePath && fs.existsSync(keyFilePath)) {
-          try { fs.unlinkSync(keyFilePath); } catch (e) {}
-        }
-
-        if (error) {
-          resolve({
-            success: false,
-            stdout: stdout || "",
-            stderr: stderr || "",
-            error: error.message
-          });
-        } else {
-          resolve({
-            success: true,
-            stdout: stdout.trim(),
-            stderr: stderr.trim()
-          });
-        }
+    return await new Promise((resolve) => {
+      execFile(program, args, { env, timeout: 60000 }, (error, stdout, stderr) => {
+        resolve({
+          success: !error,
+          stdout: (stdout || "").trim(),
+          stderr: (stderr || "").trim(),
+          ...(error && { error: "SSH command failed" }),
+        });
       });
-    } catch (err) {
-      if (keyFilePath && fs.existsSync(keyFilePath)) {
-        try { fs.unlinkSync(keyFilePath); } catch (e) {}
-      }
-      resolve({
-        success: false,
-        stdout: "",
-        stderr: "",
-        error: err.message
-      });
-    }
-  });
+    });
+  } catch (err) {
+    return { success: false, stdout: "", stderr: "", error: err.message };
+  } finally {
+    if (keyDir) fs.rmSync(keyDir, { recursive: true, force: true });
+  }
 }
 
 module.exports = {

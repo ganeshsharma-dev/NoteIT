@@ -97,7 +97,8 @@ public/
 routes/
 models/
 utils/
-authDB/
+middleware/
+services/
 server.js
 package.json
 README.md
@@ -122,7 +123,7 @@ npm install
 
 ### 3. Configure environment variables
 
-Create a `.env` file in the project root.
+Copy `.env.example` to `.env` and fill in the values.
 
 ### 4. Start the server
 
@@ -134,50 +135,56 @@ npm start
 
 ## 🔐 Environment Variables
 
-Create a `.env` file with values similar to the following:
+| Name | Purpose |
+| --- | --- |
+| `MONGO_ATLAS` | MongoDB connection string |
+| `PORT`, `HOST` | Listen port and address (default `5000` on `127.0.0.1`) |
+| `APP_URL` | Public site address used in password reset links |
+| `EMAIL_USER`, `EMAIL_PASS` | Gmail account and app password that send reset links |
+| `NODE_ENV` | `production` makes the session cookie HTTPS only |
+| `CORS_ORIGINS` | Extra web origins allowed to call the API |
+| `DNS_SERVERS` | Optional DNS servers for resolving Atlas |
+| `ENABLE_AGENT` | `true` turns on the AI assistant and credential vault (off by default) |
+| `AGENT_ALLOWED_EMAILS` | Accounts allowed to use the assistant |
+| `ENCRYPTION_SECRET` | Vault key, at least 32 characters, required with the agent |
 
-```env
-PORT=5000
-MONGO_ATLAS=your_mongodb_connection_string
-EMAIL_USER=your_email_address
-EMAIL_PASS=your_email_password
-```
-
-> Keep credentials private and never commit secrets to version control.
+Keep credentials private and never commit them.
 
 ---
 
 ## 📡 API Overview
 
+Login sets an HttpOnly session cookie for the web pages and returns a `token`.
+Native clients send it as `Authorization: Bearer <token>`. Every endpoint except
+register, login, logout, forgot-password and reset-password needs it. A user id in
+a URL must be the logged-in user's id; user ids in request bodies are ignored.
+
 | Method | Endpoint | Description |
 | --- | --- | --- |
-| POST | `/register` | Register a new user account. |
-| POST | `/login` | Authenticate a user and return account details. |
-| POST | `/forgot-password` | Send a temporary password to the user's email. |
-| POST | `/update-profile` | Update a user's profile data. |
-| POST | `/delete-account` | Delete a user account after password verification. |
-| POST | `/help-support` | Submit a support request. |
-| POST | `/api/notes` | Create a new note. |
-| GET | `/api/notes/user/:userId` | Fetch all notes for a specific user. |
-| PUT | `/api/notes/:userId/:noteId` | Update an existing note. |
-| DELETE | `/api/notes/:userId/:noteId` | Delete a note. |
-| PATCH | `/api/notes/:userId/:noteId/favorite` | Toggle favorite status. |
-| GET | `/api/notes/:userId/favorites` | Fetch favorite notes. |
-| GET | `/api/notes/user/shared-notes/:userId` | Get shared notes for a user. |
-| POST | `/api/notes/share-note` | Share a note with another user. |
-| DELETE | `/api/notes/revoke-share/:shareId/:ownerId` | Revoke note sharing. |
+| POST | `/register` | Register a new account |
+| POST | `/login`, `/logout` | Start or end a session |
+| POST | `/forgot-password` | Email a single-use reset link (valid 30 minutes) |
+| POST | `/reset-password` | Set a new password with the emailed token |
+| POST | `/change-password` | Change the password while logged in |
+| POST | `/update-profile`, `/delete-account`, `/help-support` | Account actions |
+| POST | `/api/notes` | Create a note |
+| GET | `/api/notes/user/:userId` | List your notes |
+| PUT / DELETE | `/api/notes/:userId/:noteId` | Update (owner or "edit" share) or delete (owner) |
+| PATCH | `/api/notes/:userId/:noteId/favorite` | Toggle favorite |
+| GET | `/api/notes/:userId/favorites` | List favorites |
+| GET | `/api/notes/user/shared-notes/:userId` | Notes shared by or with you |
+| POST | `/api/notes/share-note` | Share a note (`read` or `edit`) |
+| DELETE | `/api/notes/revoke-share/:shareId/:ownerId` | Revoke a share |
 
 ---
 
 ## 🔒 Security
 
-This project includes several security considerations:
-
-- Password hashing with bcrypt
-- Protected account and note endpoints
-- Environment-based configuration for secrets
-- Secure handling of sensitive email operations
-- Input validation for auth and note requests
+- Passwords hashed with bcrypt; only hashes of session and reset tokens are stored
+- Ownership checked on every note, share and account request
+- Rate limits on login, registration, password reset and sharing
+- Request fields are type checked to block query operator injection
+- User text is escaped before display
 
 ---
 

@@ -142,7 +142,6 @@
 </footer>
 
 <script>
-    const API = "http://localhost:5000";
     const loginForm = document.getElementById("login-form");
 
     // Pre-check for logged in users
@@ -160,7 +159,7 @@
         msgDiv.className = "";
 
         try {
-            const res = await fetch(API + "/login", {
+            const res = await fetch("/login", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ identifier, password }),
@@ -170,13 +169,14 @@
             if (res.status === 200) {
                 msgDiv.innerText = data.message;
                 msgDiv.className = "text-green-500 text-sm font-semibold mt-2";
-                localStorage.setItem("data", JSON.stringify(data.data));
+                const { token, ...account } = data.data;
+                localStorage.setItem("data", JSON.stringify(account));
 
                 setTimeout(() => {
                     window.location.href = "dashboard.html";
                 }, 1000);
             } else {
-                msgDiv.innerText = data.message || data.error || "Login failed";
+                msgDiv.innerText = data.message || "Login failed";
                 msgDiv.className = "text-red-500 text-sm font-semibold mt-2";
             }
         } catch (err) {

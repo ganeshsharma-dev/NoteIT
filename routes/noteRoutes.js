@@ -1,458 +1,163 @@
 const express = require("express");
 const router = express.Router();
-const Note = require("../models/note"); // correct relative path
+const Note = require("../models/note");
 const SharedNote = require("../models/sharedNotes");
-const User = require("../models/user")
-
-
-// Create a new note
-router.post("/", async (req, res) => {
-  try {
-    const { userId, title, content } = req.body;
-    console.log("Incoming request body:", req.body);
-
-    if (!userId || !title || !content) {
-      return res.status(400).json({ error: "UserId, title, and content are required." });
-    }
-
-    const newNote = new Note({ userId, title, content, date: new Date() });
-    await newNote.save();
-
-    res.status(201).json({
-      status: 'success',
-      message: "Note saved successfully",
-      data: newNote
-    });
-  } catch (err) {
-    console.error("🔥 Error saving note:", err);
-    res.status(500).json({
-      status: 'error',
-      message: "Failed to save note",
-      error: err.message
-    });
-  }
-});
-
-// Get notes for a specific user
-router.get("/user/:userId", async (req, res) => {
-  try {
-    const { userId } = req.params;
-    const notes = await Note.find({ userId }).sort({ date: -1 });
-
-    if (!notes.length) {
-      return res.status(404).json({
-        status: 'error',
-        message: 'No notes found for this user.',
-        data: null
-      });
-    }
-
-    res.status(200).json({
-      status: 'success',
-      message: 'Notes fetched successfully.',
-      data: notes
-    });
-  } catch (err) {
-    console.error("Error fetching user notes:", err);
-    res.status(500).json({
-      status: 'error',
-      message: 'Failed to fetch user notes',
-      error: err.message || 'Unknown error'
-    });
-  }
-});
-
-// Update a specific note for a user
-router.put("/:userId/:noteId", async (req, res) => {
-  try {
-    const { userId, noteId } = req.params;
-    const { title, content } = req.body;
-
-    if (!title || !content) {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Title and content are required.',
-        data: null
-      });
-    }
-
-    // Update only the note that belongs to the given user
-    const updatedNote = await Note.findOneAndUpdate(
-      { _id: noteId, userId: userId },
-      { title, content, date: new Date() },
-      { new: true } // return the updated document
-    );
-
-    if (!updatedNote) {
-      return res.status(404).json({
-        status: 'error',
-        message: "Note not found or you don't have permission to edit it.",
-        data: null
-      });
-    }
-
-    res.status(200).json({
-      status: 'success',
-      message: 'Note updated successfully',
-      data: updatedNote
-    });
-  } catch (err) {
-    console.error("🔥 Error updating note:", err);
-    res.status(500).json({
-      status: 'error',
-      message: 'Failed to update note',
-      error: err.message || 'Unknown error'
-    });
-  }
-});
-
-// Delete a specific note by its ID
+const User = require("../models/user");
+const limits = require("../middleware/rateLimit");
+const v = require("../middleware/validate");
+const { requireAuth, sameUser } = require("../middleware/session");
 const { successResponse, errorResponse } = require("../utils/apiResponse");
 
-// Delete a specific note by its ID
-router.delete("/:userId/:noteId", async (req, res) => {
+const TITLE_MAX = 300;
+const CONTENT_MAX = 50000;
+
+// The identity always comes from the session. User ids still present in URLs must match it.
+router.use(requireAuth);
+router.param("userId", sameUser);
+router.param("ownerId", sameUser);
+for (const name of ["noteId", "shareId"]) {
+  router.param(name, (req, res, next, value) =>
+    v.isObjectId(value) ? next() : errorResponse(res, "Not found", 404)
+  );
+}
+
+// Logs the reason without request data and answers without internal details.
+const handle = (label, fn) => async (req, res) => {
   try {
-    const { userId, noteId } = req.params;
-
-
-    if (!userId || !noteId) {
-      return errorResponse(res, "Note ID is required!", 400);
-    }
-
-    // Ensure the note belongs to the user
-    const deletedNote = await Note.findOne({ _id: noteId, userId: userId });
-
-    if (!deletedNote) {
-      return errorResponse(res, "Note not found or you don't have permission to delete it", 404);
-    }
-
-    await Note.findByIdAndDelete(noteId);
-
-    return successResponse(res, "Note deleted successfully", deletedNote, 200);
+    await fn(req, res);
   } catch (err) {
-    console.error("🔥 Error deleting note:", err);
-    return errorResponse(res, "Failed to delete note", 500, err.message);
+    console.error(`${label}:`, err.message);
+    errorResponse(res, label, 500);
   }
-});
+};
 
+// Note text is stored exactly as typed; only type, emptiness and length are checked.
+function noteFields({ title, content }) {
+  return v.text(title, TITLE_MAX) && v.text(content, CONTENT_MAX) ? { title, content } : null;
+}
 
-// Add the toggle favorite route to your router
-router.patch("/:userId/:noteId/favorite", async (req, res) => {
-  try {
-    const { userId, noteId } = req.params;
+const populateShare = (query) =>
+  query.populate("noteId").populate("sharedBy", "name mobile").populate("sharedTo", "name mobile");
 
-    // Find the note by ID and ensure it belongs to the user
-    const note = await Note.findOne({ _id: noteId, userId });
+// Records whose note or user no longer exists are skipped.
+const isComplete = (item) => item.noteId && item.sharedBy && item.sharedTo;
 
-    if (!note) {
-      return res.status(404).json({
-        status: 'error',
-        message: "Note not found or you don't have permission to modify it.",
-        data: null
-      });
-    }
+function formatShare(item, userId) {
+  const person = (user) => ({ id: user._id, name: user.name, mobile: user.mobile });
+  const note = item.noteId;
+  return {
+    shareId: item._id,
+    noteId: note._id,
+    title: note.title,
+    content: note.content,
+    contentPreview: note.content.substring(0, 100),
+    isFavorite: note.isFavorite,
+    noteCreatedAt: note.date,
+    sharedAt: item.createdAt,
+    permission: item.permission,
+    sharedType: item.sharedBy._id.toString() === userId ? "shared_by_me" : "shared_to_me",
+    sharedBy: person(item.sharedBy),
+    sharedTo: person(item.sharedTo),
+  };
+}
 
-    // Toggle the favorite status of the note
-    note.isFavorite = !note.isFavorite;
-    await note.save();
+router.post("/", handle("Failed to save note", async (req, res) => {
+  const fields = noteFields(req.body);
+  if (!fields) return errorResponse(res, "Title and content are required.", 400);
 
-    res.status(200).json({
-      status: 'success',
-      message: `Note ${note.isFavorite ? 'marked as favorite' : 'removed from favorites'}`,
-      data: note
-    });
-  } catch (err) {
-    console.error(" Error updating favorite status:", err);
-    res.status(500).json({
-      status: 'error',
-      message: 'Failed to update favorite status',
-      error: err.message || 'Unknown error'
-    });
-  }
-});
+  const note = await Note.create({ userId: req.userId, ...fields, date: new Date() });
+  return successResponse(res, "Note saved successfully", note, 201);
+}));
 
+router.get("/user/:userId", handle("Failed to fetch user notes", async (req, res) => {
+  const notes = await Note.find({ userId: req.userId }).sort({ date: -1 });
+  if (!notes.length) return errorResponse(res, "No notes found for this user.", 404);
+  return successResponse(res, "Notes fetched successfully.", notes);
+}));
 
+router.get("/user/shared-notes/:userId", handle("Failed to fetch shared notes", async (req, res) => {
+  const items = await populateShare(
+    SharedNote.find({ $or: [{ sharedBy: req.userId }, { sharedTo: req.userId }] })
+  ).sort({ createdAt: -1 });
 
+  return successResponse(res, "Shared notes fetched successfully",
+    items.filter(isComplete).map((item) => formatShare(item, req.userId)));
+}));
 
-// Get all favorite notes for a user
-router.get("/:userId/favorites", async (req, res) => {
-  try {
-    const { userId } = req.params;
-    const favoriteNotes = await Note.find({ userId, isFavorite: true }).sort({ date: -1 });
+// The owner may edit, and so may a user the note was shared with using "edit" permission.
+router.put("/:userId/:noteId", handle("Failed to update note", async (req, res) => {
+  const fields = noteFields(req.body);
+  if (!fields) return errorResponse(res, "Title and content are required.", 400);
 
-    if (!favoriteNotes.length) {
-      return res.status(404).json({
-        status: 'error',
-        message: 'No favorite notes found for this user.',
-        data: null
-      });
-    }
+  const { noteId } = req.params;
+  const canEditShared = await SharedNote.exists({ noteId, sharedTo: req.userId, permission: "edit" });
+  const filter = canEditShared ? { _id: noteId } : { _id: noteId, userId: req.userId };
+  const note = await Note.findOneAndUpdate(filter, { ...fields, date: new Date() }, { returnDocument: "after" });
 
-    res.status(200).json({
-      status: 'success',
-      message: 'Favorite notes fetched successfully.',
-      data: favoriteNotes
-    });
-  } catch (err) {
-    console.error("🔥 Error fetching favorite notes:", err);
-    res.status(500).json({
-      status: 'error',
-      message: 'Failed to fetch favorite notes',
-      error: err.message || 'Unknown error'
-    });
-  }
-});
+  if (!note) return errorResponse(res, "Note not found or you don't have permission to edit it.", 404);
+  return successResponse(res, "Note updated successfully", note);
+}));
 
+router.delete("/:userId/:noteId", handle("Failed to delete note", async (req, res) => {
+  const note = await Note.findOneAndDelete({ _id: req.params.noteId, userId: req.userId });
+  if (!note) return errorResponse(res, "Note not found or you don't have permission to delete it", 404);
 
+  await SharedNote.deleteMany({ noteId: note._id });
+  return successResponse(res, "Note deleted successfully", note);
+}));
 
-router.get("/user/shared-notes/:userId", async (req, res) => {
-  try {
-    const { userId } = req.params;
+router.patch("/:userId/:noteId/favorite", handle("Failed to update favorite status", async (req, res) => {
+  const note = await Note.findOne({ _id: req.params.noteId, userId: req.userId });
+  if (!note) return errorResponse(res, "Note not found or you don't have permission to modify it.", 404);
 
-    if (!userId) {
-      return res.status(400).json({
-        success: false,
-        message: "userId is required",
-        data: null,
-      });
-    }
+  note.isFavorite = !note.isFavorite;
+  await note.save();
+  return successResponse(res, `Note ${note.isFavorite ? "marked as favorite" : "removed from favorites"}`, note);
+}));
 
-    const sharedNotes = await SharedNote.find({
-      $or: [{ sharedBy: userId }, { sharedTo: userId }],
-    })
-      .populate("noteId")
-      .populate("sharedBy", "name mobile email")
-      .populate("sharedTo", "name mobile email")
-      .sort({ createdAt: -1 });
+router.get("/:userId/favorites", handle("Failed to fetch favorite notes", async (req, res) => {
+  const notes = await Note.find({ userId: req.userId, isFavorite: true }).sort({ date: -1 });
+  if (!notes.length) return errorResponse(res, "No favorite notes found for this user.", 404);
+  return successResponse(res, "Favorite notes fetched successfully.", notes);
+}));
 
-    const formattedData = sharedNotes.map((item) => {
-      const isSharedByMe = item.sharedBy._id.toString() === userId;
+router.post("/share-note", limits.share, handle("Failed to share note", async (req, res) => {
+  const { noteId } = req.body;
+  const identifier = v.text(req.body.identifier, 254);
+  const permission = req.body.permission ?? "read";
 
-      return {
-        shareId: item._id,
-        noteId: item.noteId?._id,
-        title: item.noteId?.title,
-        contentPreview: item.noteId?.content?.substring(0, 100),
-        noteCreatedAt: item.noteId?.createdAt || item.noteId?.date,
+  if (!v.isObjectId(noteId) || !identifier) return errorResponse(res, "noteId and identifier are required", 400);
+  if (!["read", "edit"].includes(permission)) return errorResponse(res, "Permission must be read or edit", 400);
 
-        sharedAt: item.createdAt,
-        permission: item.permission,
+  const note = await Note.findById(noteId);
+  if (!note) return errorResponse(res, "Note not found", 404);
+  if (note.userId.toString() !== req.userId) return errorResponse(res, "You are not the owner of this note", 403);
 
-        sharedType: isSharedByMe
-          ? "shared_by_me"
-          : "shared_to_me",
+  let query = null;
+  if (identifier.includes("@")) query = { email: identifier };
+  else if (v.mobile(identifier)) query = { mobile: Number(identifier) };
 
-        sharedBy: {
-          id: item.sharedBy?._id,
-          name: item.sharedBy?.name,
-          mobile: item.sharedBy?.mobile,
-        },
+  const target = query && (await User.findOne(query));
+  if (!target) return errorResponse(res, "User not found with this email/mobile", 404);
+  if (target._id.toString() === req.userId) return errorResponse(res, "You cannot share note with yourself", 400);
 
-        sharedTo: {
-          id: item.sharedTo?._id,
-          name: item.sharedTo?.name,
-          mobile: item.sharedTo?.mobile,
-        },
-      };
-    });
+  let share = await SharedNote.findOne({ noteId, sharedTo: target._id });
+  if (share && share.permission === permission) return errorResponse(res, "Note already shared with this user", 400);
+  if (share) share.permission = permission;
+  else share = new SharedNote({ noteId, sharedBy: req.userId, sharedTo: target._id, permission });
+  await share.save();
 
-    return res.status(200).json({
-      status: "success",
-      message: "Shared notes fetched successfully",
-      data: formattedData,
-    });
+  const saved = await populateShare(SharedNote.findById(share._id));
+  return successResponse(res, "Note shared successfully", formatShare(saved, req.userId));
+}));
 
-  } catch (error) {
-    console.error(error);
-    return res.status(500).json({
-      status: "error",
-      message: "Server error",
-      data: null,
-    });
-  }
-});
+router.delete("/revoke-share/:shareId/:ownerId", handle("Failed to revoke access", async (req, res) => {
+  const share = await SharedNote.findById(req.params.shareId);
+  if (!share) return errorResponse(res, "Shared record not found", 404);
+  if (share.sharedBy.toString() !== req.userId) return errorResponse(res, "Only owner can revoke access", 403);
 
-
-
-router.post("/share-note", async (req, res) => {
-  try {
-    const { noteId, ownerId, identifier, permission } = req.body;
-
-    // 1️⃣ Validate input
-    if (!noteId || !ownerId || !identifier) {
-      return res.status(400).json({
-        status: "error",
-        message: "noteId, ownerId and identifier are required",
-      });
-    }
-
-    // 2️⃣ Check note exists
-    const note = await Note.findById(noteId);
-    if (!note) {
-      return res.status(404).json({
-        status: "error",
-        message: "Note not found",
-      });
-    }
-
-    // 3️⃣ Verify ownership
-    if (note.userId.toString() !== ownerId) {
-      return res.status(403).json({
-        status: "error",
-        message: "You are not the owner of this note",
-      });
-    }
-
-    // 4️⃣ Detect if identifier is email or mobile
-    let query = {};
-    if (identifier.includes("@")) {
-      query.email = identifier;
-    } else {
-      query.mobile = identifier;
-    }
-
-    const userToShare = await User.findOne(query);
-
-    if (!userToShare) {
-      return res.status(404).json({
-        status: "error",
-        message: "User not found with this email/mobile",
-      });
-    }
-
-    // 5️⃣ Prevent self share
-    if (userToShare._id.toString() === ownerId) {
-      return res.status(400).json({
-        status: "error",
-        message: "You cannot share note with yourself",
-      });
-    }
-
-    // 6️⃣ Prevent duplicate share
-    const existing = await SharedNote.findOne({
-      noteId,
-      sharedTo: userToShare._id,
-    });
-
-    if (existing) {
-      return res.status(400).json({
-        status: "error",
-        message: "Note already shared with this user",
-      });
-    }
-
-    // 7️⃣ Create share entry
-    // 7️⃣ Create share entry
-    const sharedNote = new SharedNote({
-      noteId,
-      sharedBy: ownerId,
-      sharedTo: userToShare._id,
-      permission: permission || "read",
-    });
-
-    await sharedNote.save();
-
-    // 🔥 Populate just like shared-notes list
-    const populatedShare = await SharedNote.findById(sharedNote._id)
-      .populate("noteId")
-      .populate("sharedBy", "name mobile email")
-      .populate("sharedTo", "name mobile email");
-
-    // Format exactly like shared-notes response
-    const isSharedByMe = populatedShare.sharedBy._id.toString() === ownerId;
-
-    const formattedData = {
-      shareId: populatedShare._id,
-      noteId: populatedShare.noteId?._id,
-      title: populatedShare.noteId?.title,
-      contentPreview: populatedShare.noteId?.content?.substring(0, 100),
-      noteCreatedAt:
-        populatedShare.noteId?.createdAt ||
-        populatedShare.noteId?.date,
-
-      sharedAt: populatedShare.createdAt,
-      permission: populatedShare.permission,
-
-      sharedType: isSharedByMe
-        ? "shared_by_me"
-        : "shared_to_me",
-
-      sharedBy: {
-        id: populatedShare.sharedBy?._id,
-        name: populatedShare.sharedBy?.name,
-        mobile: populatedShare.sharedBy?.mobile,
-      },
-
-      sharedTo: {
-        id: populatedShare.sharedTo?._id,
-        name: populatedShare.sharedTo?.name,
-        mobile: populatedShare.sharedTo?.mobile,
-      },
-    };
-
-    return res.status(200).json({
-      status: "success",
-      message: "Note shared successfully",
-      data: formattedData,
-    });
-  } catch (error) {
-    console.error(error);
-    return res.status(500).json({
-      status: "error",
-      message: error.message,
-    });
-  }
-});
-
-
-router.delete("/revoke-share/:shareId/:ownerId", async (req, res) => {
-  console.log("🛠️ Revoke Share Request received:", req.params);
-  try {
-    const { shareId, ownerId } = req.params;
-
-    if (!shareId || !ownerId || shareId === "undefined" || ownerId === "undefined") {
-      console.warn("⚠️ Invalid Revoke Params:", { shareId, ownerId });
-      return res.status(400).json({
-        status: "error",
-        message: "Valid shareId and ownerId are required"
-      });
-    }
-
-    const sharedNote = await SharedNote.findById(shareId);
-
-    if (!sharedNote) {
-      console.warn("⚠️ Shared record not found for ID:", shareId);
-      return res.status(404).json({
-        status: "error",
-        message: "Shared record not found"
-      });
-    }
-
-    console.log("📝 Found shared record:", { sharedBy: sharedNote.sharedBy, requestingOwner: ownerId });
-
-    if (sharedNote.sharedBy.toString() !== ownerId) {
-      console.error("🚫 Permission Denied: Only owner can revoke.");
-      return res.status(403).json({
-        status: "error",
-        message: "Only owner can revoke access"
-      });
-    }
-
-    await SharedNote.findByIdAndDelete(shareId);
-    console.log("✅ Share revoked successfully:", shareId);
-
-    return res.status(200).json({
-      status: "success",
-      message: "Access revoked successfully"
-    });
-
-  } catch (error) {
-    console.error("🔥 Error in revoke-share:", error);
-    res.status(500).json({
-      status: "error",
-      message: error.message
-    });
-  }
-});
+  await share.deleteOne();
+  return successResponse(res, "Access revoked successfully");
+}));
 
 module.exports = router;

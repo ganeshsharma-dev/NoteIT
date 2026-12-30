@@ -10,7 +10,7 @@ const { executeSSHCommand } = require("./sshService");
  */
 function callGeminiAPI(apiKey, payload) {
   return new Promise((resolve, reject) => {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`;
     const data = JSON.stringify(payload);
 
     const req = https.request(
@@ -19,6 +19,7 @@ function callGeminiAPI(apiKey, payload) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
           "Content-Length": Buffer.byteLength(data)
         },
         timeout: 60000
@@ -272,25 +273,28 @@ When asked to update code or deploy:
           githubTokenConfigured: Boolean(githubToken)
         };
       } else if (fnName === "sync_github_repository") {
-        const repoObj = repositories.find(r => r.name.toLowerCase() === fnArgs.repoNameOrUrl.toLowerCase() || r.url.includes(fnArgs.repoNameOrUrl)) || {
-          url: fnArgs.repoNameOrUrl,
-          branch: fnArgs.branch || "main"
-        };
-        toolResult = await syncRepository({
+        const repoObj = repositories.find(r => r.name.toLowerCase() === String(fnArgs.repoNameOrUrl).toLowerCase() || r.url === fnArgs.repoNameOrUrl);
+        // Only repositories saved in the vault: the GitHub token is sent to whatever URL is used.
+        toolResult = !repoObj ? { success: false, error: "That repository is not registered in the vault." }
+          : await syncRepository({
+          userId,
           repoUrl: repoObj.url,
           githubToken: githubToken,
           branch: fnArgs.branch || repoObj.branch || "main"
         });
       } else if (fnName === "list_repo_files") {
-        toolResult = await listRepoFiles({ repoName: fnArgs.repoName });
+        toolResult = await listRepoFiles({ userId, repoName: fnArgs.repoName });
       } else if (fnName === "edit_repo_file") {
         toolResult = await modifyRepoFile({
+          userId,
           repoName: fnArgs.repoName,
           relativeFilePath: fnArgs.relativeFilePath,
           content: fnArgs.content
         });
       } else if (fnName === "commit_and_push_repo") {
         toolResult = await commitAndPushRepo({
+          userId,
+          githubToken,
           repoName: fnArgs.repoName,
           commitMessage: fnArgs.commitMessage,
           branch: fnArgs.branch || "main"
@@ -302,7 +306,7 @@ When asked to update code or deploy:
           toolResult = await sendTelegramMessage(telegramConfig.botToken, telegramConfig.chatId, fnArgs.message);
         }
       } else if (fnName === "run_aws_deployment_command") {
-        const server = awsServers.find(s => s.name.toLowerCase() === fnArgs.serverNameOrHost.toLowerCase() || s.host === fnArgs.serverNameOrHost) || awsServers[0];
+        const server = awsServers.find(s => s.name.toLowerCase() === fnArgs.serverNameOrHost.toLowerCase() || s.host === fnArgs.serverNameOrHost);
         if (!server) {
           toolResult = { success: false, error: "No matching AWS server found in credentials." };
         } else {

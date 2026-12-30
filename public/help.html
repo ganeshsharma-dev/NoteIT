@@ -132,8 +132,8 @@
 </footer>
 </div>
 
+<script src="/JS/session.js"></script>
 <script>
-    const API = "http://localhost:5000";
     const user = JSON.parse(localStorage.getItem("data"));
 
     if (!user) {
@@ -149,10 +149,10 @@
         msgDiv.className = "text-sm font-semibold text-center text-slate-500 mt-2 block w-full text-right pr-4";
 
         try {
-            const res = await fetch(API + "/help-support", {
+            const res = await apiFetch("/help-support", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ userId: user.id, message: suggestion }),
+                body: JSON.stringify({ message: suggestion }),
             });
             const data = await res.json();
             
@@ -161,7 +161,7 @@
                 msgDiv.className = "text-sm font-semibold text-center text-green-500 mt-2 block w-full text-right pr-4";
                 document.getElementById('suggestion').value = '';
             } else {
-                msgDiv.innerText = data.error || "Failed to submit.";
+                msgDiv.innerText = data.message || "Failed to submit.";
                 msgDiv.className = "text-sm font-semibold text-center text-red-500 mt-2 block w-full text-right pr-4";
             }
         } catch(err) {

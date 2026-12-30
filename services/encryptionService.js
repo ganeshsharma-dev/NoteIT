@@ -1,10 +1,12 @@
 const crypto = require("crypto");
-require("dotenv").config();
 
-// Ensure a 32-byte key is derived from ENCRYPTION_SECRET or a default fallback secret
-const secret = process.env.ENCRYPTION_SECRET || "noteit-default-vault-secret-key-32bytes!!";
+// This file is only loaded when the agent is on. A built-in default key would be public, so none exists.
+const secret = process.env.ENCRYPTION_SECRET;
+if (!secret || secret.length < 32) {
+  throw new Error("ENABLE_AGENT needs ENCRYPTION_SECRET (at least 32 characters)");
+}
 const ALGORITHM = "aes-256-gcm";
-const KEY = crypto.createHash("sha256").update(String(secret)).digest();
+const KEY = crypto.createHash("sha256").update(secret).digest();
 
 /**
  * Encrypt sensitive plain text object or string

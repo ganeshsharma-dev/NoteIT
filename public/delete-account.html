@@ -122,8 +122,8 @@
 </footer>
 </div>
 
+<script src="/JS/session.js"></script>
 <script>
-    const API = "http://localhost:5000";
     const user = JSON.parse(localStorage.getItem("data"));
 
     if (!user) {
@@ -143,10 +143,10 @@
         msgDiv.className = "text-sm font-semibold text-center text-slate-500";
 
         try {
-            const res = await fetch(API + "/delete-account", {
+            const res = await apiFetch("/delete-account", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ id: user.id, password }),
+                body: JSON.stringify({ password }),
             });
             const data = await res.json();
             
@@ -156,7 +156,7 @@
                 msgDiv.className = "text-sm font-semibold text-center text-green-500";
                 setTimeout(() => window.location.href = 'index.html', 1500);
             } else {
-                msgDiv.innerText = data.error || "Failed to delete account.";
+                msgDiv.innerText = data.message || "Failed to delete account.";
                 msgDiv.className = "text-sm font-semibold text-center text-red-500";
             }
         } catch(err) {

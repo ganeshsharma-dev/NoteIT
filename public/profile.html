@@ -182,6 +182,7 @@
 </footer>
 </div>
 
+<script src="/JS/session.js"></script>
 <script>
     const user = JSON.parse(localStorage.getItem("data"));
     if (!user) {
@@ -192,9 +193,5 @@
         document.getElementById('profPhone').innerText = user.mobile || '--';
     }
 
-    function logout() {
-        localStorage.removeItem("data");
-        window.location.href = "index.html";
-    }
 </script>
 </body></html>
