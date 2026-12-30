@@ -245,6 +245,7 @@
     </div>
   </div>
 
+  <script src="/JS/session.js"></script>
   <script>
     let currentUser = null;
     let currentSessionId = "session_" + Date.now();
@@ -391,7 +392,11 @@
         const res = await apiFetch(`/api/credentials/user/${userId}`);
         const data = await res.json().catch(() => ({}));
 
-        if (res.status === 403 || res.status === 404) alert(data.message || "The AI assistant is turned off on this server.");
+        if (res.status === 403 || res.status === 404) {
+          appendMessage("model", data.message || "The AI assistant is turned off on this server.");
+          document.getElementById("promptInput").disabled = true;
+          document.getElementById("sendBtn").disabled = true;
+        }
 
         const summaryList = document.getElementById("integrationsSummaryList");
         const table = document.getElementById("credentialsTable");
