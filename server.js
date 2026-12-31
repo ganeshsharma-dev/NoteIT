@@ -18,6 +18,15 @@ app.disable("x-powered-by");
 // Behind nginx on the same machine: take the client address and protocol from its headers.
 app.set("trust proxy", "loopback");
 
+// The proxy reports the visitor's protocol. The target comes from APP_URL, never from the Host header.
+const appUrl = (process.env.APP_URL || "").replace(/\/+$/, "");
+app.use((req, res, next) => {
+  if (appUrl.startsWith("https://") && req.get("x-forwarded-proto") === "http") {
+    return res.redirect(308, appUrl + req.originalUrl);
+  }
+  next();
+});
+
 app.use((req, res, next) => {
   res.set({
     "X-Content-Type-Options": "nosniff",
