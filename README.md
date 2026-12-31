@@ -40,7 +40,7 @@ Built with modern web technologies and a focus on reliability, the application e
 ## 🌐 Live Demo
 
 - Website: https://noteit.co.in
-- Web app: https://noteit.co.in/notelist.html
+- Web app: https://noteit.co.in/
 
 ---
 

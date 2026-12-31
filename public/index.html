@@ -1,185 +1,49 @@
 <!DOCTYPE html>
-<html lang="en"><head><style>html { zoom: 0.9; }</style>
-<meta charset="utf-8"/>
-<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-<title>CloudNotes - Capture Your Thoughts Anywhere</title>
-<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet"/>
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght@100..700,0..1&amp;display=swap" rel="stylesheet"/>
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
-<script id="tailwind-config">
-        tailwind.config = {
-          darkMode: "class",
-          theme: {
-            extend: {
-              colors: {
-                "primary": "#8b5cf6",
-                "background-light": "#fdfcff",
-                "background-dark": "#1a1625",
-              },
-              fontFamily: {
-                "display": ["Inter", "sans-serif"]
-              },
-              borderRadius: {"DEFAULT": "0.5rem", "lg": "0.5rem", "xl": "1rem", "2xl": "1rem", "3xl": "1.5rem", "full": "9999px"},
-            },
-          },
-        }
-    </script>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Your notes, anywhere · NoteIT</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%235b45d6'/%3E%3Ctext x='16' y='23' font-size='19' text-anchor='middle' fill='%23fff'%3E%E2%9C%8E%3C/text%3E%3C/svg%3E">
+    <link rel="stylesheet" href="CSS/app.css">
 </head>
-<body class="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 antialiased">
-<div class="relative flex h-auto min-h-screen w-full flex-col group/design-root overflow-x-hidden">
-<div class="layout-container flex h-full grow flex-col">
-<!-- Header Section - Standardized with Centered Nav -->
-<header class="flex items-center justify-between whitespace-nowrap border-b border-primary/10 px-6 py-4 lg:px-20 bg-white dark:bg-slate-900 sticky top-0 z-50">
-<div class="flex items-center gap-2 shrink-0">
-<div class="flex items-center gap-2">
-<h2 class="text-primary text-2xl font-black tracking-tight uppercase">CloudNotes</h2>
-<span class="w-1.5 h-1.5 rounded-full bg-primary/30 hidden sm:block"></span>
-</div>
-</div>
-<!-- Navigation removed per user request -->
-<div class="flex items-center gap-4 lg:gap-6 shrink-0 ml-auto">
-<label class="hidden sm:flex flex-col min-w-40 h-10 max-w-64">
-<div class="flex w-full flex-1 items-stretch rounded-lg h-full bg-slate-50 dark:bg-slate-800 border border-primary/5">
-<div class="text-slate-400 flex items-center justify-center pl-4 rounded-l-lg" data-icon="search">
-<span class="material-symbols-outlined text-[20px]">search</span>
-</div>
-<input class="form-input flex w-full min-w-0 flex-1 border-none bg-transparent focus:outline-0 focus:ring-0 placeholder:text-slate-400 px-4 pl-2 text-sm font-normal" placeholder="Search notes..." value=""/>
-</div>
-</label>
-</div>
+<body>
+<header class="wrap topbar">
+    <a class="brand" href="index.html"><span class="logo" aria-hidden="true">✎</span>NoteIT</a>
+    <nav aria-label="Account" class="actions">
+        <a class="btn ghost" href="login.html">Log in</a>
+        <a class="btn" href="signup.html">Sign up</a>
+    </nav>
 </header>
-<!-- Main Content -->
-<main class="flex-1">
-<!-- Hero Section -->
-<div class="max-w-[1280px] mx-auto px-6 lg:px-20 py-12 lg:py-24">
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-<div class="flex flex-col gap-6 lg:gap-8 text-left order-2 lg:order-1">
-<div class="flex flex-col gap-4">
-<h1 class="text-slate-900 dark:text-white text-4xl lg:text-6xl font-black leading-tight tracking-tight">
-                                Capture Your <span class="text-primary">Thoughts</span> Anywhere
-                            </h1>
-<p class="text-slate-500 dark:text-slate-400 text-lg lg:text-xl font-normal leading-relaxed max-w-[540px]">
-                                Experience seamless cloud-based note-taking that syncs across all your devices instantly. Your ideas, always with you.
-                            </p>
-</div>
-<div class="flex flex-wrap gap-4">
-<button onclick="window.location.href='login.html'" class="flex min-w-[160px] cursor-pointer items-center justify-center overflow-hidden rounded-lg h-14 px-8 bg-primary text-white text-lg font-bold shadow-lg shadow-primary/30 hover:scale-[1.02] transition-all">
-<span>Get Started</span>
-</button>
-<button onclick="window.location.href='signup.html'" class="flex min-w-[160px] cursor-pointer items-center justify-center overflow-hidden rounded-lg h-14 px-8 border-2 border-slate-100 dark:border-slate-800 text-slate-900 dark:text-white text-lg font-bold hover:bg-slate-50 dark:hover:bg-slate-800 transition-all">
-<span>Register now</span>
-</button>
-</div>
-</div>
-<div class="order-1 lg:order-2">
-<div class="relative w-full aspect-square lg:aspect-[4/3] rounded-3xl overflow-hidden shadow-2xl bg-primary/5">
-<div class="absolute inset-0 bg-gradient-to-tr from-primary/10 to-transparent"></div>
-<img alt="Person taking digital notes on a clean desk setup" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuALxYwJG4_HFpNowcGh7IsXtIGjepmMxIimh5q0SKRC-aaeNLdwSuQt9lfQWKsDE5eK8C0C4ZIIh6IWGN_6sQbLPDyi_fHdM07M1xVk3m0p7Sug9KPuTyuVO7bYqjA8IIziCKHO_lsJwp8naLo1J3G3hGOy6a3G8UVT6SKqK9UeWjP3dez_dfS7rT6gI5VCztqrwb4QAl5YbWw39AkWjI4wsLoBBkJj6roc9pGIZIo6lYDM6CSp8pluL0D3s9QlutDOuRgF-pHxhx4"/>
-</div>
-</div>
-</div>
-</div>
-<!-- Features Section -->
-<div class="bg-slate-50 dark:bg-slate-900/50 py-20 lg:py-32">
-<div class="max-w-[1280px] mx-auto px-6 lg:px-20">
-<div class="flex flex-col gap-4 mb-16 text-center">
-<h2 class="text-slate-900 dark:text-white text-3xl lg:text-4xl font-black leading-tight tracking-tight">
-                            Why Choose CloudNotes?
-                        </h2>
-<p class="text-slate-500 dark:text-slate-400 text-lg font-normal max-w-[720px] mx-auto">
-                            Our platform provides the essential tools to keep your ideas organized, accessible, and perfectly synced.
-                        </p>
-</div>
-<div class="grid grid-cols-1 md:grid-cols-3 gap-8">
-<!-- Cloud Sync Feature -->
-<div class="flex flex-col gap-6 rounded-xl border border-primary/5 bg-white dark:bg-slate-800/50 p-8 hover:shadow-xl hover:border-primary/20 transition-all group">
-<div class="size-14 rounded-lg bg-primary/10 text-primary flex items-center justify-center group-hover:bg-primary group-hover:text-white transition-all">
-<span class="material-symbols-outlined text-3xl">sync</span>
-</div>
-<div class="flex flex-col gap-2">
-<h3 class="text-slate-900 dark:text-white text-xl font-bold">Cloud Sync</h3>
-<p class="text-slate-500 dark:text-slate-400 text-base leading-relaxed">
-                                    Your notes are always up to date across mobile, desktop, and web. Start on one device, finish on another.
-                                </p>
-</div>
-</div>
-<!-- Easy Sharing Feature -->
-<div class="flex flex-col gap-6 rounded-xl border border-primary/5 bg-white dark:bg-slate-800/50 p-8 hover:shadow-xl hover:border-primary/20 transition-all group">
-<div class="size-14 rounded-lg bg-primary/10 text-primary flex items-center justify-center group-hover:bg-primary group-hover:text-white transition-all">
-<span class="material-symbols-outlined text-3xl">group</span>
-</div>
-<div class="flex flex-col gap-2">
-<h3 class="text-slate-900 dark:text-white text-xl font-bold">Easy Sharing</h3>
-<p class="text-slate-500 dark:text-slate-400 text-base leading-relaxed">
-                                    Collaborate with friends and colleagues by sharing folders or individual notes with a single secure link.
-                                </p>
-</div>
-</div>
-<!-- Secure Storage Feature -->
-<div class="flex flex-col gap-6 rounded-xl border border-primary/5 bg-white dark:bg-slate-800/50 p-8 hover:shadow-xl hover:border-primary/20 transition-all group">
-<div class="size-14 rounded-lg bg-primary/10 text-primary flex items-center justify-center group-hover:bg-primary group-hover:text-white transition-all">
-<span class="material-symbols-outlined text-3xl">security</span>
-</div>
-<div class="flex flex-col gap-2">
-<h3 class="text-slate-900 dark:text-white text-xl font-bold">Secure Storage</h3>
-<p class="text-slate-500 dark:text-slate-400 text-base leading-relaxed">
-                                    Bank-grade encryption ensures your private thoughts stay private. Your data is protected around the clock.
-                                </p>
-</div>
-</div>
-</div>
-</div>
-</div>
-<!-- Call to Action Section -->
-<div class="max-w-[1280px] mx-auto px-6 lg:px-20 py-20 lg:py-32 text-center">
-<div class="flex flex-col gap-8 items-center bg-slate-900 dark:bg-slate-800 rounded-[2rem] p-12 lg:p-20 text-white relative overflow-hidden shadow-2xl">
-<div class="absolute top-0 right-0 -translate-y-1/2 translate-x-1/2 w-64 h-64 bg-primary/20 rounded-full blur-3xl"></div>
-<div class="absolute bottom-0 left-0 translate-y-1/2 -translate-x-1/2 w-64 h-64 bg-primary/10 rounded-full blur-3xl"></div>
-<h2 class="text-4xl lg:text-5xl font-black tracking-tight max-w-[800px] relative z-10">
-                        Ready to organize your life?
-                    </h2>
-<p class="text-slate-300 text-lg lg:text-xl font-normal max-w-[640px] relative z-10">
-                        Join thousands of users who trust CloudNotes for their daily thoughts, projects, and inspirations.
-                    </p>
-<div class="relative z-10">
-<button onclick="window.location.href='signup.html'" class="flex min-w-[240px] cursor-pointer items-center justify-center overflow-hidden rounded-lg h-16 px-10 bg-primary text-white text-lg font-bold hover:scale-105 transition-transform shadow-xl shadow-primary/30">
-<span>Create Your Free Account</span>
-</button>
-</div>
-</div>
-</div>
+<main class="wrap">
+    <section class="hero">
+        <h1>Write it down.<br>Find it later.</h1>
+        <p class="muted">NoteIT keeps your notes in one place, ready on your computer or your phone.</p>
+        <div class="actions">
+            <a class="btn" href="signup.html">Create a free account</a>
+            <a class="btn ghost" href="login.html">I already have one</a>
+        </div>
+    </section>
+    <section class="features" aria-label="Features">
+        <div class="card">
+            <h2>Everywhere you are</h2>
+            <p class="muted">Log in from any browser and your notes are there.</p>
+        </div>
+        <div class="card">
+            <h2>Share with people you choose</h2>
+            <p class="muted">Let another NoteIT user view or edit a note, and revoke access whenever you like.</p>
+        </div>
+        <div class="card">
+            <h2>Quick to find</h2>
+            <p class="muted">Search as you type and keep your favourites one tap away.</p>
+        </div>
+    </section>
 </main>
-<!-- Footer Section - Standardized Comprehensive Footer -->
-<footer class="border-t border-primary/10 py-16 px-6 lg:px-20 bg-white dark:bg-slate-900">
-<div class="max-w-[1280px] mx-auto flex flex-col gap-12 items-center">
-<div class="flex flex-wrap items-center justify-center gap-8 lg:gap-12">
-<a class="text-slate-500 dark:text-slate-400 text-sm font-bold hover:text-primary transition-colors" href="#">Terms of Service</a>
-<a class="text-slate-500 dark:text-slate-400 text-sm font-bold hover:text-primary transition-colors" href="#">Privacy Policy</a>
-<a class="text-slate-500 dark:text-slate-400 text-sm font-bold hover:text-primary transition-colors" href="#">Cookie Settings</a>
-<a class="text-slate-500 dark:text-slate-400 text-sm font-bold hover:text-primary transition-colors" href="#">Contact Us</a>
-</div>
-<div class="flex flex-col items-center gap-6">
-<div class="flex items-center justify-center gap-2 text-primary font-black text-xl uppercase tracking-tight">
-<h4 class="text-primary text-2xl font-black tracking-tight uppercase">CloudNotes</h4>
-</div>
-<div class="flex flex-col items-center gap-2 text-center">
-<p class="text-slate-400 dark:text-slate-500 text-sm font-medium">
-            © 2024 CloudNotes Inc. Designed for creators, thinkers, and doers.
-        </p>
-<p class="text-slate-400 dark:text-slate-600 text-xs font-normal">
-            All rights reserved. Built with love for the creative community.
-        </p>
-</div>
-</div>
-</div>
-</footer>
-</div>
-</div>
+<footer class="wrap footer">© NoteIT</footer>
 <script>
-    const userDataString = localStorage.getItem("data");
-    if (userDataString) {
+    if (localStorage.getItem("data")) {
         window.location.href = "dashboard.html";
     }
 </script>
-</body></html>
+</body>
+</html>

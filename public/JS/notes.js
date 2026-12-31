@@ -1,608 +1,312 @@
- 
-        const notesList = document.getElementById('notesList');
-        const modal = document.getElementById('noteModal');
-        const userNameDiv = document.getElementById("userName");
-        //View Note 
-        const viewNoteModal = document.getElementById("viewNoteModal");
-        const viewNoteTitle = document.getElementById("viewNoteTitle");
-        const viewNoteContent = document.getElementById("viewNoteContent");
-        const viewNoteDate = document.getElementById("viewNoteDate");
-        //Edit Note
+// The notes dashboard: notes, favourites and shared notes.
+const API = "/api/notes";
+const byId = (id) => document.getElementById(id);
 
-        const noteModal = document.getElementById("noteModal");
-        const modalTitle = document.getElementById("modalTitle");
-        const hiddenNoteId = document.getElementById("noteId");
+const notesList = byId("notesList");
+const searchInput = byId("searchInput");
+const toggleViewBtn = byId("toggleViewBtn");
+const noteModal = byId("noteModal");
+const viewNoteModal = byId("viewNoteModal");
+const shareModal = byId("shareModal");
 
-        const noteTitleInput = document.getElementById("noteTitle");
-        const noteBodyInput = document.getElementById("noteBody");
-        const modalSaveBtn = document.getElementById("modalSaveBtn");
-        //Toggle buttong
-       // const notesContainer = document.getElementById("notesList");
-        const toggleViewBtn = document.getElementById("toggleViewBtn");
+const TABS = {
+    notes: { title: "Your notes", subtitle: "Everything you have written", empty: "No notes yet. Press “New note” to write one." },
+    favorites: { title: "Favourites", subtitle: "Notes you have starred", empty: "No favourite notes yet." },
+    shared: { title: "Shared", subtitle: "Notes shared with you or by you", empty: "No shared notes yet." },
+};
 
-        let currentView = localStorage.getItem("notesView") || "grid";
-        applyView(currentView);
+const account = () => JSON.parse(localStorage.getItem("data")) || {};
 
-        toggleViewBtn.addEventListener("click", () => {
-        currentView = currentView === "grid" ? "list" : "grid";
-        localStorage.setItem("notesView", currentView);
-        applyView(currentView);
-        });
+let currentNotes = [];
+let currentTab = new URLSearchParams(location.search).get("tab");
+if (!Object.hasOwn(TABS, currentTab)) currentTab = "notes";
+let currentView = localStorage.getItem("notesView") || "grid";
+let editingId = null;
+let sharingId = null;
 
-        const API = "/api/notes";
-        let currentNotes = [];
-        let currentTab = localStorage.getItem("currentTab") || "notes";
+function toast(text) {
+    const el = byId("toast");
+    el.textContent = text;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => (el.textContent = ""), 3500);
+}
 
-        // Tab setup
-        const navTabs = document.querySelectorAll('.nav-tab');
-        navTabs.forEach(tab => {
-            tab.addEventListener('click', (e) => {
-                e.preventDefault();
-                navTabs.forEach(t => {
-                    t.classList.remove('bg-primary', 'text-white', 'shadow-lg', 'shadow-primary/20', 'active');
-                    t.classList.add('text-slate-600');
-                    t.querySelector('.material-symbols-outlined').classList.remove('fill-[1]');
-                });
-                
-                tab.classList.add('bg-primary', 'text-white', 'shadow-lg', 'shadow-primary/20', 'active');
-                tab.classList.remove('text-slate-600');
-                tab.querySelector('.material-symbols-outlined').classList.add('fill-[1]');
-                
-                currentTab = tab.dataset.tab;
-                localStorage.setItem("currentTab", currentTab);
-                
-                const headerTitle = document.querySelector('h2');
-                const headerP = document.querySelector('h2 + p');
-                if (currentTab === 'notes') {
-                    headerTitle.textContent = 'Recent Notes';
-                    headerP.textContent = 'Organize your thoughts and workflows';
-                } else if (currentTab === 'favorites') {
-                    headerTitle.textContent = 'Favorite Notes';
-                    headerP.textContent = 'Your starred thoughts and ideas';
-                } else if (currentTab === 'shared') {
-                    headerTitle.textContent = 'Shared Notes';
-                    headerP.textContent = 'Notes shared with you or by you';
-                }
+// ---- Page state
 
-                renderNotes();
-            });
-        });
+function showTab() {
+    byId("pageTitle").textContent = TABS[currentTab].title;
+    byId("pageSubtitle").textContent = TABS[currentTab].subtitle;
+    document.querySelectorAll("#app-nav [data-nav]").forEach((link) => {
+        if (link.dataset.nav === currentTab) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
+    });
+}
 
-        // Initialize display by clicking the saved tab
-        const initialTab = document.querySelector(`.nav-tab[data-tab="${currentTab}"]`);
-        if (initialTab) {
-            initialTab.click();
-        } else {
-            renderNotes();
-        }
+function applyView() {
+    notesList.classList.toggle("list", currentView === "list");
+    toggleViewBtn.textContent = currentView === "grid" ? "List view" : "Grid view";
+}
 
-        // Set logged-in user's name
-        const user = JSON.parse(localStorage.getItem("data"));
-        if (user) {
-            if (userNameDiv) userNameDiv.textContent = user.name;
-        } else {
-            logout()
-        }
+// ---- Rendering
 
-        function applyView(view) {
-        notesList.className = "";
+// Shared records carry shareId and noteId; own notes carry id.
+const noteKey = (note) => String(note.shareId || note.id || note._id);
+const noteIdOf = (note) => note.noteId || note.id || note._id;
 
-        if (view === "grid") {
-        notesList.classList.add("grid", "grid-cols-1", "md:grid-cols-2", "lg:grid-cols-3", "xl:grid-cols-4", "gap-4");
-        toggleViewBtn.textContent = "📋 List View";
-         } else {
-        notesList.classList.add("flex", "flex-col", "gap-3");
-        toggleViewBtn.textContent = "🔳 Grid View";
-        }
-        }
+function actionButton(action, label, symbol, extra = "") {
+    return `<button type="button" class="icon-btn" data-action="${action}" aria-label="${label}" title="${label}" ${extra}>${icon(symbol)}</button>`;
+}
 
+function noteCard(note) {
+    const shared = currentTab === "shared";
+    const mine = !shared || note.sharedType === "shared_by_me";
+    const actions = [
+        mine ? actionButton("favorite", "Favourite", "star", `aria-pressed="${Boolean(note.isFavorite)}"`) : "",
+        mine ? actionButton("share", "Share", "share") : "",
+        mine || note.permission === "edit" ? actionButton("edit", "Edit", "edit") : "",
+        !shared ? actionButton("delete", "Delete", "trash") : "",
+        shared && mine ? actionButton("revoke", "Revoke access", "revoke") : "",
+    ].join("");
+    const who = !shared ? "" : mine
+        ? ` · To ${escapeHtml(note.sharedTo?.name || "Unknown")}`
+        : ` · From ${escapeHtml(note.sharedBy?.name || "Unknown")}`;
 
-        async function saveNote() {
-            const title = noteTitleInput.value
-            const content = noteBodyInput.value
-            if (!noteTitleInput.value || !noteBodyInput.value) {
-                alert("Please fill out title and content.");
-                return;
-            }
-            const userDataString = localStorage.getItem("data");
-            const user = JSON.parse(userDataString);
-            const newNote = {
-                userId: user.id, title, content, date: new Date().toISOString()
-            };
+    return `
+        <article class="card note" data-id="${escapeHtml(noteKey(note))}">
+            <h3><button type="button" class="note-open">${escapeHtml(note.title || "Untitled")}</button>${shared ? '<span class="badge">Shared</span>' : ""}</h3>
+            <p class="note-text">${escapeHtml(shared ? note.contentPreview : note.content)}</p>
+            <div class="note-foot">
+                <span>${new Date(shared ? note.sharedAt : note.date).toDateString()}${who}</span>
+                <span class="note-actions">${actions}</span>
+            </div>
+        </article>`;
+}
 
-            try {
-                const res = await apiFetch(API, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(newNote),
-                });
-                const data = await res.json();
-                if (res.ok) {
-                    renderNotes();
-                    closeModal();
-                } else {
-                    alert(data.message || "Error saving note");
-                }
-            } catch (error) {
-                console.error("Error saving note:", error);
-                alert("Failed to connect to the server");
-            }
-        }
+const emptyState = (text, extra = "") => `<div class="card empty ${extra}">${text}</div>`;
 
-        async function updateNote(noteIdString) {
-            const noteId = noteIdString
-            const title = noteTitleInput.value
-            const content = noteBodyInput.value
-            const user = JSON.parse(localStorage.getItem("data"));
+function draw() {
+    const term = searchInput.value.trim().toLowerCase();
+    const notes = currentNotes.filter((note) =>
+        !term || `${note.title} ${note.content}`.toLowerCase().includes(term));
 
-            try {
-                const response = await apiFetch(`${API}/${user.id}/${noteIdString}`, {
-                    method: "PUT",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({ title, content }),
-                });
-
-                const data = await response.json();
-                if (response.ok) {
-                    // Server sends back { message, note }
-                    renderNotes();
-                    closeModal();
-                } else {
-                    alert("❌ " + data.message);
-                }
-            } catch (error) {
-                console.error("Error updating note:", error);
-                alert("Failed to update note.");
-            }
-        }
-
-        async function deleteNote(noteIdString) {
-            const noteId = noteIdString
-            const user = JSON.parse(localStorage.getItem("data"));
-            try {
-                const response = await apiFetch(`${API}/${user.id}/${noteIdString}`, {
-                    method: "DELETE",
-                });
-
-                const data = await response.json();
-                if (response.ok) {
-                    // Server sends back { message, note }
-                    alert(data.message);
-
-                    renderNotes();
-                    closeModal();
-                } else {
-                    alert("❌ " + data.message);
-                }
-            } catch (error) {
-                console.error("Error Deleting note:", error);
-                alert("Failed to Delete note.");
-            }
-
-        }
-
-        function openViewModal(note) {
-            viewNoteTitle.textContent = note.title;
-            viewNoteContent.textContent = note.content;
-            
-            const revokeBtn = document.getElementById("viewModalRevokeBtn");
-            const detailsSection = document.getElementById("viewNoteDetails");
-            
-            if (revokeBtn) revokeBtn.classList.add("hidden");
-            if (detailsSection) detailsSection.classList.add("hidden");
-            
-            viewNoteModal.style.display = "flex";
-        }
-        modalSaveBtn.onclick = async function () {
-            const title = noteTitleInput.value;
-            const content = noteBodyInput.value;
-            if (!title || !content) {
-                alert("Title and content cannot be empty!");
-                return;
-            }
-
-            if (modalSaveBtn.textContent === "Save Note") {
-                // Call saveNote() 
-                await saveNote();
-            } else if (modalSaveBtn.textContent === "Delete Note") {
-                await deleteNote(hiddenNoteId.value)
-            } else {
-                //  For edit/update case
-                await updateNote(hiddenNoteId.value);
-            }
-        }
-
-        notesList.addEventListener("click", async (event) => {
-    const noteEl = event.target.closest(".note");
-    if (!noteEl) return;
-
-    const noteId = noteEl.dataset.id;
-    const isShared = noteEl.dataset.isShared;
-
-    let note;
-    if (isShared === "true") {
-        note = currentNotes.find(n => (n.shareId === noteId || n._id === noteId || String(n.shareId) === noteId));
-    } else {
-        note = currentNotes.find(n => (n.id === noteId || n._id === noteId || String(n.id) === noteId));
+    if (!notes.length) {
+        notesList.innerHTML = emptyState(term ? "No notes match your search." : TABS[currentTab].empty);
+        return;
     }
-    
-    if (!note) {
-        console.error("Note not found in local memory:", { noteId, isShared, currentCount: currentNotes.length });
+    notesList.innerHTML = notes.map(noteCard).join("");
+}
+
+async function renderNotes() {
+    const user = account();
+    if (!user.id) return;
+
+    const tab = currentTab;
+    const url = {
+        notes: `${API}/user/${user.id}`,
+        favorites: `${API}/${user.id}/favorites`,
+        shared: `${API}/user/shared-notes/${user.id}`,
+    }[tab];
+
+    try {
+        const res = await apiFetch(url);
+        // The server answers 404 when there is nothing to list.
+        if (!res.ok && res.status !== 404) throw new Error("Failed to fetch notes");
+        const body = res.status === 404 ? { data: [] } : await res.json();
+        if (tab !== currentTab) return;
+        currentNotes = body.data || [];
+        draw();
+    } catch (err) {
+        console.error(err);
+        notesList.innerHTML = emptyState("Failed to load notes. Please refresh the page.", "msg error");
+    }
+}
+
+// ---- Requests
+
+async function send(url, options, fallback) {
+    const res = await apiFetch(url, options);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || fallback);
+    return data;
+}
+
+const json = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+// ---- Create and edit
+
+function openNoteDialog(note) {
+    editingId = note ? noteIdOf(note) : null;
+    byId("modalTitle").textContent = note ? "Edit note" : "New note";
+    byId("noteTitle").value = note ? note.title : "";
+    byId("noteBody").value = note ? note.content : "";
+    byId("noteMsg").textContent = "";
+    noteModal.showModal();
+}
+
+byId("noteForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const title = byId("noteTitle").value;
+    const content = byId("noteBody").value;
+    const msg = byId("noteMsg");
+    if (!title.trim() || !content.trim()) {
+        msg.textContent = "Please fill out title and content.";
         return;
     }
 
-    // ⭐ Favorite
-    if (event.target.classList.contains("fav-btn") || event.target.closest(".fav-btn")) {
-        event.stopPropagation();
-        await toggleFavorite(note.noteId || noteId);
-        return;
-    }
-
-    // 🔗 Share
-    if (event.target.classList.contains("share-btn") || event.target.closest(".share-btn")) {
-        event.stopPropagation();
-        openShareModal(note.noteId || noteId);
-        return;
-    }
-
-    // ✏️ Edit
-    if (event.target.classList.contains("edit-btn") || event.target.closest(".edit-btn")) {
-        event.stopPropagation();
-        editNoteDialog(note);
-        return;
-    }
-
-    // 🗑️ Delete
-    if (event.target.classList.contains("delete-btn") || event.target.closest(".delete-btn")) {
-        event.stopPropagation();
-        deleteNoteDialog(note);
-        return;
-    }
-
-    // 🚫 Revoke (Shared Notes)
-    if (event.target.classList.contains("revoke-btn") || event.target.closest(".revoke-btn")) {
-        event.stopPropagation();
-        revokeAccessDialog(note);
-        return;
-    }
-
-    // 👁 View (click anywhere else)
-    if (isShared === "true") {
-        viewNoteTitle.textContent = note.title || 'Untitled';
-        viewNoteContent.textContent = note.content || 'No preview available.';
-        const permissionLabel = document.getElementById("viewDetailPermission");
-        if (permissionLabel) permissionLabel.textContent = note.permission === "edit" ? "EDIT" : "READ";
-        
-        const detailsSection = document.getElementById("viewNoteDetails");
-        const revokeBtn = document.getElementById("viewModalRevokeBtn");
-
-        if (detailsSection) {
-            detailsSection.classList.remove("hidden");
-            // Populate Details
-            document.getElementById("viewDetailCreated").textContent = note.noteCreatedAt ? new Date(note.noteCreatedAt).toLocaleString() : 'N/A';
-            document.getElementById("viewDetailSharedDate").textContent = note.sharedAt ? new Date(note.sharedAt).toLocaleString() : 'N/A';
-            
-            document.getElementById("viewDetailSharedBy").textContent = note.sharedBy ? note.sharedBy.name : 'Unknown';
-            document.getElementById("viewDetailSharedByMobile").textContent = note.sharedBy ? note.sharedBy.mobile : '';
-            
-            document.getElementById("viewDetailSharedTo").textContent = note.sharedTo ? note.sharedTo.name : 'Unknown';
-            document.getElementById("viewDetailSharedToMobile").textContent = note.sharedTo ? note.sharedTo.mobile : '';
-        }
-        
-        if (revokeBtn) {
-            if (note.sharedType === 'shared_by_me') {
-                revokeBtn.classList.remove("hidden");
-                revokeBtn.onclick = (e) => {
-                    e.stopPropagation();
-                    revokeAccessDialog(note);
-                    closeViewModal();
-                };
-            } else {
-                revokeBtn.classList.add("hidden");
-            }
-        }
-        
-        viewNoteModal.style.display = "flex";
-    } else {
-        openViewModal(note);
+    const button = byId("modalSaveBtn");
+    button.disabled = true;
+    try {
+        const request = editingId
+            ? [`${API}/${account().id}/${editingId}`, json("PUT", { title, content })]
+            : [API, json("POST", { title, content })];
+        await send(...request, "Error saving note");
+        noteModal.close();
+        toast("Note saved");
+        renderNotes();
+    } catch (err) {
+        console.error("Error saving note:", err);
+        msg.textContent = err.message;
+    } finally {
+        button.disabled = false;
     }
 });
 
+// ---- Delete, favourite, revoke
 
-        function createNewNoteDialog() {
-            modalTitle.textContent = "Create New Note";
-            modalSaveBtn.textContent = "Save Note";
-            noteTitleInput.value = "";
-            noteBodyInput.value = "";
-            hiddenNoteId.value = null;
-            noteTitleInput.disabled = false;
-            noteBodyInput.disabled = false;
-            noteModal.style.display = "flex";
-        }
-        function editNoteDialog(note) {
-            modalTitle.textContent = "Update Note";
-            modalSaveBtn.textContent = "Update Note";
-            noteTitleInput.value = note.title;
-            noteBodyInput.value = note.content;
-            hiddenNoteId.value = note.noteId || note.id;
-            noteTitleInput.disabled = false;
-            noteBodyInput.disabled = false;
-            noteModal.style.display = "flex";
-        }
-        function deleteNoteDialog(note) {
-            modalTitle.textContent = "Are you sure you want to delete this note?";
-            modalSaveBtn.textContent = "Delete Note";
-            noteTitleInput.value = note.title;
-            noteTitleInput.disabled = true;
-            noteBodyInput.value = note.content;
-            noteBodyInput.disabled = true;
-            hiddenNoteId.value = note.id;
-            noteModal.style.display = "flex";
-        }
-
-
-    async function toggleFavorite(noteId) {
-        const user = JSON.parse(localStorage.getItem("data"));
-        try {
-            const res = await apiFetch(`${API}/${user.id}/${noteId}/favorite`, {
-                method: "PATCH"
-            });
-            if (res.ok) {
-                renderNotes();
-            } else {
-                alert("Failed to toggle favorite");
-            }
-        } catch (err) {
-            console.error("Error toggling favorite:", err);
-        }
-    }
-
-    const shareModal = document.getElementById("shareModal");
-    const shareNoteIdInput = document.getElementById("shareNoteId");
-    const shareToInput = document.getElementById("shareToInput");
-
-    function openShareModal(noteId) {
-        if (!noteId || noteId === "undefined") {
-            alert("Error: Note ID is missing. Please refresh the page.");
-            return;
-        }
-        shareNoteIdInput.value = noteId;
-        const permissionInput = document.getElementById("sharePermission");
-        if (permissionInput) permissionInput.value = "read";
-        shareToInput.value = "";
-        shareModal.style.display = "flex";
-    }
-
-    window.closeShareModal = function() {
-        shareModal.style.display = "none";
-    };
-
-    async function revokeAccessDialog(item) {
-        if (!confirm("Are you sure you want to revoke access? This will remove the share for all parties.")) return;
-        
-        const user = JSON.parse(localStorage.getItem("data") || "{}");
-        // Ensure we parse ID correctly
-        const ownerId = user.id || user._id || user.uid;
-        const shareId = item.shareId || item._id || item.id;
-
-        if (!shareId || shareId === "undefined") {
-            console.error("🛑 Revoke shareId is missing/invalid!");
-            alert("Error: Share record ID is missing. Please refresh the page.");
-            return;
-        }
-
-        if (!ownerId || ownerId === "undefined") {
-            console.error("🛑 Revoke ownerId is missing/invalid!");
-            alert("Error: User session expired. Please re-login.");
-            return;
-        }
-
-        const url = `${API}/revoke-share/${shareId}/${ownerId}`;
-        try {
-            const res = await apiFetch(url, {
-                method: "DELETE"
-            });
-            const data = await res.json();
-            if (res.ok) {
-                alert("Access revoked successfully");
-                renderNotes();
-            } else {
-                alert(data.message || "Failed to revoke access");
-            }
-        } catch (err) {
-            console.error("💥 Revoke ERROR (Network/Fetch):", err);
-            alert("An error occurred during revocation.");
-        }
-    }
-
-    async function submitShare() {
-        const shareNoteIdInput = document.getElementById("shareNoteId");
-        const shareToInput = document.getElementById("shareToInput");
-        const shareStatus = document.getElementById("shareStatus");
-        
-        const noteId = shareNoteIdInput ? shareNoteIdInput.value : null;
-        const identifier = shareToInput ? shareToInput.value.trim() : "";
-        const user = JSON.parse(localStorage.getItem("data") || "{}");
-        const ownerId = user.id || user._id;
-
-        if (shareStatus) {
-            shareStatus.className = "hidden";
-        }
-
-        const showStatus = (msg, isError = true) => {
-            if (!shareStatus) { alert(msg); return; }
-            shareStatus.textContent = msg;
-            shareStatus.className = isError 
-                ? "px-4 py-3 rounded-xl text-sm font-bold text-center bg-red-50 text-red-600 border border-red-100" 
-                : "px-4 py-3 rounded-xl text-sm font-bold text-center bg-green-50 text-green-600 border border-green-100";
-        };
-
-        if (!identifier) {
-            showStatus("Please enter an email or mobile number.");
-            return;
-        }
-
-        if (!noteId || noteId === "undefined") {
-            showStatus("Note ID is missing. Please refresh the page.");
-            return;
-        }
-
-        if (!ownerId) {
-            showStatus("User session expired. Please login again.");
-            return;
-        }
-
-        try {
-            const permission = document.getElementById("sharePermission")?.value || "read";
-            const res = await apiFetch(`${API}/share-note`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ noteId, identifier, permission })
-            });
-
-            const data = await res.json();
-
-            if (res.ok) {
-                showStatus("Note shared successfully!", false);
-                setTimeout(() => {
-                    renderNotes();
-                    closeShareModal();
-                    shareStatus.className = "hidden";
-                }, 1500);
-            } else {
-                showStatus(data.message || "Failed to share note");
-            }
-        } catch (err) {
-            console.error("Fetch error during share:", err);
-            showStatus("An error occurred during the request.");
-        }
-    }
-    window.submitShare = submitShare;
-
-    function renderNotes() {
-    const user = JSON.parse(localStorage.getItem("data"));
-
-    if (!user || (!user.id && !user._id)) {
-        console.error("User ID is missing!");
-        return;
-    }
-
-    let fetchUrl = `${API}/user/${user.id || user._id}`;
-    if (currentTab === "favorites") fetchUrl = `${API}/${user.id}/favorites`;
-    else if (currentTab === "shared") fetchUrl = `${API}/user/shared-notes/${user.id}`;
-
-    apiFetch(fetchUrl)
-        .then(res => {
-            if (res.status === 404) return { data: [] }; 
-            if (!res.ok) throw new Error("Failed to fetch notes");
-            return res.json();
-        })
-        .then(data => {
-            const notes = data.data || [];
-            currentNotes = notes;
-
-            if (!notes.length) {
-                let emptyMsg = "No notes found.";
-                if (currentTab === "favorites") emptyMsg = "No favorite notes found.";
-                if (currentTab === "shared") emptyMsg = "No shared notes found.";
-                notesList.innerHTML = `<div class="p-6 col-span-full text-center text-slate-500 bg-white dark:bg-slate-800 rounded-xl">${emptyMsg}</div>`;
-                return;
-            }
-
-            if (currentTab === "shared") {
-                notesList.innerHTML = notes.map(item => `
-                    <div class="note bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 flex items-center justify-between cursor-pointer transition-all hover:shadow-md h-[90px]" data-id="${escapeHtml(item.shareId || item._id)}" data-is-shared="true">
-                        <div class="flex-1 min-w-0 pr-4 pointer-events-none">
-                            <h3 class="font-bold text-[16px] text-slate-900 dark:text-slate-100 truncate flex items-center gap-2">
-                                ${escapeHtml(item.title || 'Untitled')}
-                                <span class="text-[10px] uppercase tracking-tighter px-1.5 py-0.5 bg-primary/10 text-primary rounded-md">Shared</span>
-                            </h3>
-                            <p class="text-[13px] text-slate-500 dark:text-slate-400 truncate mt-1">${escapeHtml(item.contentPreview)}</p>
-                        </div>
-                        <div class="flex flex-col items-end shrink-0 gap-1.5 relative z-10">
-                            <span class="text-[11px] text-slate-400 whitespace-nowrap pointer-events-none">${new Date(item.sharedAt).toDateString()}</span>
-                            <span class="text-[11px] text-primary/70 font-black italic select-none pointer-events-none">By: ${escapeHtml(item.sharedBy ? item.sharedBy.name : 'Unknown')}</span>
-                            <div class="flex items-center gap-3">
-                                ${item.sharedType === 'shared_by_me' ? `
-                                    <button class="text-[16px] transition-transform hover:scale-125 fav-btn" title="Favorite">${item.isFavorite ? "⭐" : "☆"}</button>
-                                    <button class="text-[16px] transition-transform hover:scale-125 share-btn" title="Share">🔗</button>
-                                ` : ''}
-                                ${item.sharedType === 'shared_by_me' || item.permission === 'edit' ? `
-                                    <button class="text-[16px] transition-transform hover:scale-125 edit-btn" title="Edit">✏️</button>
-                                ` : ''}
-                                ${item.sharedType === 'shared_by_me' ? `
-                                    <button class="text-[16px] transition-transform hover:scale-125 revoke-btn" title="Revoke Access">🚫</button>
-                                ` : ''}
-                            </div>
-                        </div>
-                    </div>
-                `).join("");
-            } else {
-                notesList.innerHTML = notes.map(note => `
-                    <div class="note bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 flex items-center justify-between cursor-pointer transition-all hover:shadow-md h-[90px]" data-id="${escapeHtml(note.id || note._id)}">
-                        <div class="flex-1 min-w-0 pr-4 pointer-events-none">
-                            <h3 class="font-bold text-[16px] text-slate-900 dark:text-slate-100 truncate">${escapeHtml(note.title)}</h3>
-                            <p class="text-[13px] text-slate-500 dark:text-slate-400 truncate mt-1">${escapeHtml(note.content)}</p>
-                        </div>
-                        <div class="flex flex-col items-end shrink-0 gap-1.5 relative z-10">
-                            <span class="text-[12px] text-slate-400 whitespace-nowrap pointer-events-none">${new Date(note.date).toDateString()}</span>
-                            <div class="flex items-center gap-3">
-                                <button class="text-[16px] transition-transform hover:scale-125 fav-btn" title="Favorite">
-                                    ${note.isFavorite ? "⭐" : "☆"}
-                                </button>
-                                <button class="text-[16px] transition-transform hover:scale-125 share-btn" title="Share">🔗</button>
-                                <button class="text-[16px] transition-transform hover:scale-125 edit-btn" title="Edit">✏️</button>
-                                <button class="text-[16px] transition-transform hover:scale-125 delete-btn" title="Delete">🗑️</button>
-                            </div>
-                        </div>
-                    </div>
-                `).join("");
-            }
-            
-            // Re-apply search filter if there's text in search input
-            const searchInput = document.getElementById("searchInput");
-            if (searchInput && searchInput.value) {
-                searchInput.dispatchEvent(new Event('input'));
-            }
-        })
-        .catch(err => {
-            console.error(err);
-            notesList.innerHTML = `<div class="p-6 col-span-full text-center text-red-500 bg-red-50 dark:bg-red-900/20 rounded-xl">Failed to load notes</div>`;
-        });
-    }
-
-    // Live search functionality
-    const searchInput = document.getElementById("searchInput");
-    if (searchInput) {
-        searchInput.addEventListener("input", (e) => {
-            const term = e.target.value.toLowerCase();
-            const notesItems = document.querySelectorAll(".note");
-            notesItems.forEach(item => {
-                const title = item.querySelector("h3")?.textContent.toLowerCase() || "";
-                const content = item.querySelector("p")?.textContent.toLowerCase() || "";
-                if (title.includes(term) || content.includes(term)) {
-                    item.style.display = "";
-                } else {
-                    item.style.display = "none";
-                }
-            });
-        });
-    }
-
-
-
-
-        function closeViewModal() {
-            viewNoteModal.style.display = "none";
-        }
-
-        function closeModal() {
-            modal.style.display = "none";
-            document.getElementById("noteTitle").value = "";
-            document.getElementById("noteBody").value = "";
-        }
-
+async function deleteNote(note) {
+    if (!confirm(`Delete “${note.title}”? This cannot be undone.`)) return;
+    try {
+        const data = await send(`${API}/${account().id}/${noteIdOf(note)}`, { method: "DELETE" }, "Failed to delete note.");
+        toast(data.message);
         renderNotes();
+    } catch (err) {
+        alert(err.message);
+    }
+}
 
+async function toggleFavorite(note) {
+    try {
+        await send(`${API}/${account().id}/${noteIdOf(note)}/favorite`, { method: "PATCH" }, "Failed to toggle favourite");
+        renderNotes();
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
+async function revokeAccess(share) {
+    if (!confirm("Are you sure you want to revoke access? This will remove the share for all parties.")) return;
+    try {
+        await send(`${API}/revoke-share/${share.shareId}/${account().id}`, { method: "DELETE" }, "Failed to revoke access");
+        viewNoteModal.close();
+        toast("Access revoked");
+        renderNotes();
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
+// ---- Share
+
+function openShareDialog(note) {
+    sharingId = noteIdOf(note);
+    byId("shareToInput").value = "";
+    byId("sharePermission").value = "read";
+    showShareStatus("");
+    shareModal.showModal();
+}
+
+function showShareStatus(text, kind = "error") {
+    const el = byId("shareStatus");
+    el.textContent = text;
+    el.className = "msg " + kind;
+}
+
+byId("shareForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const identifier = byId("shareToInput").value.trim();
+    if (!identifier) return showShareStatus("Please enter an email or mobile number.");
+
+    const permission = byId("sharePermission").value;
+    try {
+        await send(`${API}/share-note`, json("POST", { noteId: sharingId, identifier, permission }), "Failed to share note");
+        shareModal.close();
+        toast("Note shared successfully!");
+        renderNotes();
+    } catch (err) {
+        showShareStatus(err.message);
+    }
+});
+
+// ---- View
+
+function openViewDialog(note) {
+    byId("viewNoteTitle").textContent = note.title || "Untitled";
+    byId("viewNoteContent").textContent = note.content || "";
+
+    const shared = currentTab === "shared";
+    const revokeBtn = byId("viewModalRevokeBtn");
+    byId("viewNoteDetails").hidden = !shared;
+    revokeBtn.hidden = !(shared && note.sharedType === "shared_by_me");
+    revokeBtn.onclick = () => revokeAccess(note);
+
+    if (shared) {
+        const when = (value) => (value ? new Date(value).toLocaleString() : "N/A");
+        const person = (p) => (p ? [p.name, p.mobile].filter(Boolean).join(" · ") : "Unknown");
+        byId("viewDetailCreated").textContent = when(note.noteCreatedAt);
+        byId("viewDetailSharedDate").textContent = when(note.sharedAt);
+        byId("viewDetailSharedBy").textContent = person(note.sharedBy);
+        byId("viewDetailSharedTo").textContent = person(note.sharedTo);
+        byId("viewDetailPermission").textContent = note.permission === "edit" ? "Can edit" : "Can view";
+    }
+    viewNoteModal.showModal();
+}
+
+// ---- Events
+
+const ACTIONS = {
+    favorite: toggleFavorite,
+    share: openShareDialog,
+    edit: openNoteDialog,
+    delete: deleteNote,
+    revoke: revokeAccess,
+};
+
+notesList.addEventListener("click", (event) => {
+    const card = event.target.closest(".note");
+    if (!card) return;
+    const note = currentNotes.find((n) => noteKey(n) === card.dataset.id);
+    if (!note) return;
+
+    const action = event.target.closest("[data-action]")?.dataset.action;
+    (ACTIONS[action] || openViewDialog)(note);
+});
+
+document.querySelectorAll("dialog [data-close]").forEach((button) => {
+    button.addEventListener("click", () => button.closest("dialog").close());
+});
+
+// On this page the navigation switches lists without reloading.
+document.querySelectorAll("#app-nav [data-nav]").forEach((link) => {
+    if (!Object.hasOwn(TABS, link.dataset.nav)) return;
+    link.addEventListener("click", (event) => {
+        event.preventDefault();
+        currentTab = link.dataset.nav;
+        history.replaceState(null, "", currentTab === "notes" ? "dashboard.html" : `dashboard.html?tab=${currentTab}`);
+        currentNotes = [];
+        notesList.innerHTML = "";
+        showTab();
+        renderNotes();
+    });
+});
+
+byId("newNoteBtn").addEventListener("click", () => openNoteDialog());
+searchInput.addEventListener("input", draw);
+toggleViewBtn.addEventListener("click", () => {
+    currentView = currentView === "grid" ? "list" : "grid";
+    localStorage.setItem("notesView", currentView);
+    applyView();
+});
+
+applyView();
+showTab();
+renderNotes();
