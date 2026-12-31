@@ -22,7 +22,9 @@ function securityHeaders({ publicDir, https }) {
     "Referrer-Policy": "same-origin",
     "Content-Security-Policy": [
       "default-src 'self'",
-      ["script-src 'self'", ...inlineScriptHashes(publicDir)].join(" "),
+      // Cloudflare Web Analytics is added to pages by Cloudflare, in front of this app.
+      ["script-src 'self' https://static.cloudflareinsights.com", ...inlineScriptHashes(publicDir)].join(" "),
+      "connect-src 'self' https://cloudflareinsights.com",
       "img-src 'self' data:",
       "object-src 'none'",
       "base-uri 'none'",
