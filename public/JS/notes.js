@@ -251,7 +251,7 @@ function openViewDialog(note) {
 
     if (shared) {
         const when = (value) => (value ? new Date(value).toLocaleString() : "N/A");
-        const person = (p) => (p ? [p.name, p.mobile].filter(Boolean).join(" · ") : "Unknown");
+        const person = (p) => p?.name || "Unknown";
         byId("viewDetailCreated").textContent = when(note.noteCreatedAt);
         byId("viewDetailSharedDate").textContent = when(note.sharedAt);
         byId("viewDetailSharedBy").textContent = person(note.sharedBy);

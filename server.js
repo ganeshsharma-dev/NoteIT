@@ -8,6 +8,7 @@ const cors = require("cors");
 
 const authRoutes = require("./routes/auth");
 const noteRoutes = require("./routes/noteRoutes");
+const securityHeaders = require("./middleware/securityHeaders");
 
 const PORT = Number(process.env.PORT) || 5000;
 const HOST = process.env.HOST || "127.0.0.1";
@@ -27,14 +28,7 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use((req, res, next) => {
-  res.set({
-    "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY",
-    "Referrer-Policy": "same-origin",
-  });
-  next();
-});
+app.use(securityHeaders({ publicDir: path.join(__dirname, "public"), https: appUrl.startsWith("https://") }));
 
 // The web pages are served by this app, so other origins are refused unless listed.
 const corsOrigins = (process.env.CORS_ORIGINS || "").split(",").map((o) => o.trim()).filter(Boolean);

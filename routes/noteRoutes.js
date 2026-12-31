@@ -37,13 +37,14 @@ function noteFields({ title, content }) {
 }
 
 const populateShare = (query) =>
-  query.populate("noteId").populate("sharedBy", "name mobile").populate("sharedTo", "name mobile");
+  query.populate("noteId").populate("sharedBy", "name").populate("sharedTo", "name");
 
 // Records whose note or user no longer exists are skipped.
 const isComplete = (item) => item.noteId && item.sharedBy && item.sharedTo;
 
 function formatShare(item, userId) {
-  const person = (user) => ({ id: user._id, name: user.name, mobile: user.mobile });
+  // No email or mobile: sharing with an address must not reveal the person's other details.
+  const person = (user) => ({ id: user._id, name: user.name });
   const note = item.noteId;
   return {
     shareId: item._id,

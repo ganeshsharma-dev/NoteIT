@@ -31,13 +31,14 @@
                 <a href="help.html">Help and support <span aria-hidden="true">›</span></a>
                 <a class="danger-link" href="delete-account.html">Delete account <span aria-hidden="true">›</span></a>
             </nav>
-            <div><button type="button" class="btn ghost" onclick="logout()">Log out</button></div>
+            <div><button type="button" class="btn ghost" id="logoutBtn">Log out</button></div>
         </div>
     </main>
 </div>
 <script src="JS/session.js"></script>
 <script src="JS/shell.js?v=2"></script>
 <script>
+    document.getElementById("logoutBtn").addEventListener("click", () => logout());
     const user = JSON.parse(localStorage.getItem("data"));
     if (user) {
         document.getElementById("profName").textContent = user.name;

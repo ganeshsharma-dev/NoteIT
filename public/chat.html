@@ -18,7 +18,7 @@
                 <h1>Assistant</h1>
                 <p class="muted">Gemini developer assistant for your repositories and servers</p>
             </div>
-            <button type="button" class="btn ghost" id="openVaultBtn" onclick="toggleVaultModal(true)">Integration vault</button>
+            <button type="button" class="btn ghost" id="openVaultBtn">Integration vault</button>
         </div>
 
         <div class="chat-layout">
@@ -31,24 +31,24 @@
                 </section>
                 <section class="card">
                     <h2>Suggested prompts</h2>
-                    <button type="button" class="prompt" onclick="applyPresetPrompt('List all active credentials, registered repositories, and AWS servers.')">List registered repos and servers</button>
-                    <button type="button" class="prompt" onclick="applyPresetPrompt('Sync repository NoteIT, list its files, and check git status.')">Sync repository and inspect files</button>
-                    <button type="button" class="prompt" onclick="applyPresetPrompt('Send a build update notification to Telegram chat saying server deployment started.')">Send a Telegram build alert</button>
-                    <button type="button" class="prompt" onclick="applyPresetPrompt('Execute command \'uptime &amp;&amp; free -h\' on target AWS server.')">Run a status command on the AWS server</button>
+                    <button type="button" class="prompt" data-prompt="List all active credentials, registered repositories, and AWS servers.">List registered repos and servers</button>
+                    <button type="button" class="prompt" data-prompt="Sync repository NoteIT, list its files, and check git status.">Sync repository and inspect files</button>
+                    <button type="button" class="prompt" data-prompt="Send a build update notification to Telegram chat saying server deployment started.">Send a Telegram build alert</button>
+                    <button type="button" class="prompt" data-prompt="Execute command 'uptime &amp;&amp; free -h' on target AWS server.">Run a status command on the AWS server</button>
                 </section>
             </aside>
 
             <section class="card chat-panel" aria-label="Conversation">
                 <div class="chat-head">
                     <strong>Conversation</strong>
-                    <button type="button" class="btn ghost" onclick="clearChatHistory()">Clear thread</button>
+                    <button type="button" class="btn ghost" id="clearChatBtn">Clear thread</button>
                 </div>
                 <div id="chatFeed" class="chat-feed" aria-live="polite">
                     <div class="bubble">Hello! I can edit code, commit and push to GitHub, send Telegram alerts and run deployment commands on your servers. Add your Gemini API key and service credentials in the Integration vault to start.</div>
                 </div>
-                <form id="chatForm" class="chat-form" onsubmit="handleSendPrompt(event)">
+                <form id="chatForm" class="chat-form">
                     <label class="sr-only" for="promptInput">Message the assistant</label>
-                    <textarea class="input" id="promptInput" rows="2" placeholder="Ask the assistant…" onkeydown="if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); handleSendPrompt(event); }"></textarea>
+                    <textarea class="input" id="promptInput" rows="2" placeholder="Ask the assistant…"></textarea>
                     <button type="submit" class="btn" id="sendBtn">Send</button>
                 </form>
             </section>
@@ -61,12 +61,12 @@
                         <h2 id="vaultTitle">Integration credentials vault</h2>
                         <p class="muted small">Stored with AES-256-GCM encryption in the database</p>
                     </div>
-                    <button type="button" class="icon-btn" aria-label="Close" data-icon="close" onclick="toggleVaultModal(false)"></button>
+                    <button type="button" class="icon-btn" aria-label="Close" data-icon="close" id="closeVaultBtn"></button>
                 </div>
-                <form id="vaultForm" class="form" onsubmit="handleSaveCredential(event)">
+                <form id="vaultForm" class="form">
                     <div class="field">
                         <label class="label" for="credType">Integration type</label>
-                        <select class="input" id="credType" onchange="renderDynamicCredInputs()">
+                        <select class="input" id="credType">
                             <option value="gemini">Gemini AI API key</option>
                             <option value="github">GitHub access token (PAT)</option>
                             <option value="telegram">Telegram bot token and chat ID</option>
@@ -94,6 +94,23 @@
 <script>
     let currentUser = null;
     let currentSessionId = "session_" + Date.now();
+
+    const on = (id, type, handler) => document.getElementById(id).addEventListener(type, handler);
+    on("openVaultBtn", "click", () => toggleVaultModal(true));
+    on("closeVaultBtn", "click", () => toggleVaultModal(false));
+    on("clearChatBtn", "click", () => clearChatHistory());
+    on("chatForm", "submit", (e) => handleSendPrompt(e));
+    on("promptInput", "keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSendPrompt(e); }
+    });
+    on("vaultForm", "submit", (e) => handleSaveCredential(e));
+    on("credType", "change", () => renderDynamicCredInputs());
+    document.querySelectorAll("[data-prompt]").forEach((b) =>
+      b.addEventListener("click", () => applyPresetPrompt(b.dataset.prompt)));
+    on("credentialsTable", "click", (e) => {
+      const button = e.target.closest("[data-delete]");
+      if (button) deleteCredential(button.dataset.delete);
+    });
 
     window.onload = function() {
       // Check user session
@@ -245,7 +262,7 @@
           table.innerHTML = data.data.map(c => `
             <div class="card row-item">
               <div><span class="badge">${escapeHtml(c.type)}</span> <strong>${escapeHtml(c.name)}</strong></div>
-              <button type="button" class="icon-btn" aria-label="Delete ${escapeHtml(c.name)}" onclick="deleteCredential('${escapeHtml(c._id)}')">${icon("trash")}</button>
+              <button type="button" class="icon-btn" aria-label="Delete ${escapeHtml(c.name)}" data-delete="${escapeHtml(c._id)}">${icon("trash")}</button>
             </div>
           `).join("");
         } else {

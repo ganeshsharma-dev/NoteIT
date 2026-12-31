@@ -142,11 +142,26 @@ router.post("/change-password", requireAuth, limits.passwordCheck, handle("Chang
   return successResponse(res, "Password changed successfully");
 }));
 
-router.post("/update-profile", requireAuth, handle("Profile update error", async (req, res) => {
+// Email and mobile are login identifiers, and the email receives reset links, so changing
+// either one needs the current password. A name change alone does not.
+router.post("/update-profile", requireAuth, limits.passwordCheck, handle("Profile update error", async (req, res) => {
   const name = v.text(req.body.name, 100);
   const email = v.email(req.body.email);
   const mobile = v.mobile(req.body.mobile);
   if (!name || !email || !mobile) return errorResponse(res, "A name, valid email and mobile number are required", 400);
+
+  if (email !== req.user.email || Number(mobile) !== req.user.mobile) {
+    const password = v.password(req.body.currentPassword);
+    if (!password) {
+      return errorResponse(res, "Enter your current password to change your email or mobile number", 400, "currentPassword");
+    }
+    if (!(await bcrypt.compare(password, req.user.password))) {
+      return errorResponse(res, "Current password is incorrect", 400, "currentPassword");
+    }
+    // A reset link already sent to the old address must stop working.
+    req.user.resetTokenHash = undefined;
+    req.user.resetTokenExpires = undefined;
+  }
 
   req.user.name = name;
   req.user.email = email;

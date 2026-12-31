@@ -32,6 +32,11 @@
                     <label for="updPhone">Mobile number</label>
                     <input class="input" id="updPhone" type="tel" required inputmode="numeric" autocomplete="tel-national">
                 </div>
+                <div class="field">
+                    <label for="updPassword">Current password</label>
+                    <input class="input" id="updPassword" type="password" autocomplete="current-password" aria-describedby="updPasswordHint">
+                    <p id="updPasswordHint" class="muted small">Needed only to change your email or mobile number.</p>
+                </div>
             <p id="updateMsg" class="msg" role="status"></p>
             <div class="actions">
                 <a class="btn ghost" href="profile.html">Cancel</a>
@@ -61,13 +66,14 @@
         const name = document.getElementById("updName").value.trim();
         const email = document.getElementById("updEmail").value.trim();
         const mobile = document.getElementById("updPhone").value.trim();
+        const currentPassword = document.getElementById("updPassword").value || undefined;
         show("Updating...");
 
         try {
             const res = await apiFetch("/update-profile", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name, email, mobile }),
+                body: JSON.stringify({ name, email, mobile, currentPassword }),
             });
             const data = await res.json();
 
