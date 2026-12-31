@@ -21,8 +21,10 @@ app.set("trust proxy", "loopback");
 
 // The proxy reports the visitor's protocol. The target comes from APP_URL, never from the Host header.
 const appUrl = (process.env.APP_URL || "").replace(/\/+$/, "");
+const httpsHost = appUrl.startsWith("https://") ? new URL(appUrl).hostname : null;
+// Plain HTTP and the "www" name both go to APP_URL, so there is one address and one login.
 app.use((req, res, next) => {
-  if (appUrl.startsWith("https://") && req.get("x-forwarded-proto") === "http") {
+  if (httpsHost && (req.get("x-forwarded-proto") === "http" || req.hostname === `www.${httpsHost}`)) {
     return res.redirect(308, appUrl + req.originalUrl);
   }
   next();
